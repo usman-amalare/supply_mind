@@ -23,7 +23,7 @@ Honest gaps as of Stage 12 (explanations + alerts + `causal-1.0.0` risk).
 - Intermittent demand is flagged, not modelled with Croston.
 - Causal edges are documented domain assumptions; Shapley shares are not proven unique causes.
 - `dowhy` / `pgmpy` are not used (D-026).
-- Alert email delivery is not operational; rows stay `pending_delivery` until Stage 13 SMTP.
+- Alert email delivery is implemented over SMTP but stays disabled until `SMTP_ENABLED=true` with host/from set. Recipients must be verified. Live Mailpit/production delivery is operator-verified, not CI-proven. SMTP does not claim exactly-once delivery (D-029).
 - Live OpenAI explanations require configured key, model, prices, and caps; default is deterministic fallback (D-028). No live model id was verified in CI.
 - `suggested_reorder_qty` is omitted from explanation requests until a verified formula exists.
 - Monthly AI caps remain product-unresolved (D-008); null caps keep live AI disabled.

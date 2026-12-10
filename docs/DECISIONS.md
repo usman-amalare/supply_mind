@@ -392,3 +392,23 @@ The Stage 9 execution brief combines plan Stages 9 and 10 (signals + causal). En
 **Jobs:** `explanation.generate` runs OpenAI off the request path. Unconfigured/cap-blocked paths persist fallback synchronously without enqueueing a failing job.
 
 **Privacy:** §12.3 — no emails, company/vendor names, or free-text notes. Product names only when `AI_SEND_PRODUCT_NAMES=true`.
+
+## D-029 — Stage 13 SMTP notification delivery
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+**Provider:** `EmailProvider` with `SmtpEmailProvider` (`aiosmtplib`) and `DisabledEmailProvider`. Delivery is off unless `SMTP_ENABLED=true` and both `SMTP_HOST` and `SMTP_FROM` are set. TLS: `SMTP_TLS_MODE` = `none` | `starttls` | `implicit`; when unset, `SMTP_USE_TLS` maps true→starttls and false→none. Mailpit local defaults use `none` on port 1025.
+
+**States:** `pending_delivery` → `sending` → `sent` | `deferred` | `failed`. Abandoned `sending` (stale `updated_at`) recovers to `pending_delivery`. No new notification columns; attempts / last_error / provider_message_id / next_attempt_at reused.
+
+**Jobs:** `notification.deliver` payload `{notification_id}`; dedupe `{workspace_id}:notification:deliver:{id}`. Enqueued only after the notification row is committed (from risk recalculation). SMTP is never on the risk request path.
+
+**Cooldown:** Send-time per-product cooldown (default 24h from workspace prefs) based on last **sent** notification for that product. Critical opened and escalation keys ending in `:critical` bypass. Non-bypass notifications become `deferred` with `last_error=cooldown_active` and `next_attempt_at` — not silently dropped. Advisory `pg_advisory_xact_lock` serializes concurrent delivery for the same product. Stage 11 record-time opened suppression is superseded: alert sync always records rows (D-027 delivery note updated by this decision).
+
+**Verification:** Table `notification_recipients` (migration `0007`). Distinct from `users.email_verified_at`. Unverified recipients defer (`recipient_unverified`). Replacing prefs emails removes old recipient rows (invalidates verification). Tokens are hashed, TTL via `EMAIL_VERIFICATION_TTL_MINUTES`.
+
+**Password reset:** Same SMTP provider; HTTP still returns 204 without tokens. Reset mail is outside alert cooldown.
+
+**Exactly-once:** Not claimed. Crash after SMTP accept and before `sent` may re-attempt; completed `sent` rows are never resent.
+
+**No conflict with master §5 / §9.2 / §10.7:** SMTP provider interface, Mailpit locally, cooldown except critical escalation — followed. Risk engine and explanation layer unchanged.

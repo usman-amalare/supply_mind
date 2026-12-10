@@ -112,11 +112,20 @@ def login_account(
     responses=error_responses(422, 429),
 )
 def request_password_reset(body: PasswordResetRequest, request: Request, db: Db) -> Response:
-    # The token is for a future mailer. It is not written to the response.
-    _service(request, db).prepare_password_reset(
+    # Always 204. Token is emailed when an account exists and SMTP is configured.
+    prepared = _service(request, db).prepare_password_reset(
         email=body.email,
         request_id=current_request_id(request),
     )
+    if prepared is not None:
+        from supplymind.modules.notifications.mailer import send_password_reset_email
+
+        email, raw_token = prepared
+        send_password_reset_email(
+            settings=request.app.state.settings,
+            to_address=email,
+            raw_token=raw_token,
+        )
     return Response(status_code=204)
 
 

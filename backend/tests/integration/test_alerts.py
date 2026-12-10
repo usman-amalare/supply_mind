@@ -433,7 +433,8 @@ def test_opened_cooldown_and_critical_open_bypass(database_url: str, clock: Froz
         )
         assert len(opened_notes) == 1
 
-        # Auto-resolve then reopen at medium within cooldown → no second opened mail
+        # Auto-resolve then reopen at medium: Stage 13 records the second opened
+        # notification; send-time cooldown defers SMTP (tested in delivery suite).
         low = _snapshot(
             session,
             workspace_id,
@@ -467,9 +468,9 @@ def test_opened_cooldown_and_critical_open_bypass(database_url: str, clock: Froz
                 )
             )
         )
-        assert len(opened_total) == 1
+        assert len(opened_total) == 2
 
-        # Resolve again; open at critical → bypasses cooldown
+        # Resolve again; open at critical → also recorded (delivery bypasses cooldown)
         low2 = _snapshot(
             session,
             workspace_id,
@@ -503,7 +504,7 @@ def test_opened_cooldown_and_critical_open_bypass(database_url: str, clock: Froz
                 )
             )
         )
-        assert len(opened_total) == 2
+        assert len(opened_total) == 3
         session.commit()
     engine.dispose()
 

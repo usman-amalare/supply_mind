@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** the boundaries below are the locked design from master-prompt Sections 5–7. The backend platform through Stage 12 (external OpenAI explanations) is implemented. Everything else in this document is **Proposed** unless a section says **Implemented**.
+**Status:** the boundaries below are the locked design from master-prompt Sections 5–7. The backend platform through Stage 13 (SMTP notification delivery) is implemented. Everything else in this document is **Proposed** unless a section says **Implemented**.
 
 ## System
 
@@ -26,15 +26,17 @@ FastAPI  /api/v1          Implemented: process, config, probes, error envelope,
     |                               orders, receipts, delivery performance,
     |                               causal risk snapshots and recalculation,
     |                               seasonality/FX signals, alert lifecycle,
-    |                               OpenAI explanation layer + deterministic fallback
-    |                     Proposed: SMTP notification delivery, frontend screens
+    |                               OpenAI explanation layer + deterministic fallback,
+    |                               SMTP notification delivery + recipient verification
+    |                     Proposed: frontend screens
     v
 PostgreSQL 16             Implemented: schema, append-only triggers,
     |                               Stage 4–7 ledger/order/job migrations,
-    |                               Stage 9 seasonality seed, Stage 11 alert columns
+    |                               Stage 9 seasonality seed, Stage 11 alert columns,
+    |                               Stage 13 notification_recipients
     ^
-Worker (Implemented) -----+---- OpenAI (optional, unverified live); FX CBN optional; SMTP (Stage 13)
-    jobs FOR UPDATE SKIP LOCKED
+Worker (Implemented) -----+---- OpenAI (optional, unverified live); FX CBN optional;
+    jobs FOR UPDATE SKIP LOCKED     SMTP via aiosmtplib (Mailpit locally)
 ```
 
 Tenancy is enforced in the application: a `TenantContext`, repositories that require it, composite foreign keys `(workspace_id, parent_id)`, and tests that try cross-workspace references. PostgreSQL row-level security is a future option and is not built.
@@ -51,8 +53,8 @@ The workspace id used for authorisation comes from the server session, not from 
 - `db/` — engine, session, metadata, model registry
 - `core/` — password hashing, token hashing, CSRF compare, IP HMAC, tenancy type, errors, JSON logs, in-process rate limiter, pagination, ids
 - `modules/*/models.py` — Section 8 tables
-- `migrations/` — `0001`–`0006` (jobs, seasonality seed, alert `triggering_band` / notification `event_key`)
-- `modules/identity/` and `modules/workspaces/` — registration, sessions, CSRF, current workspace, notification prefs
+- `migrations/` — `0001`–`0007` (jobs, seasonality seed, alerts, notification recipients)
+- `modules/identity/` and `modules/workspaces/` — registration, sessions, CSRF, current workspace, notification prefs, recipient verification routes
 - `modules/catalog/` — vendors, products, primary/backup links, soft archive; create initializes opening stock via inventory
 - `modules/inventory/` — append-only stock adjustments, product stock summary, `FOR UPDATE` balance updates
 - `modules/onboarding/` — guided company → vendors → products → sales → risk factors → finish
@@ -63,12 +65,12 @@ The workspace id used for authorisation comes from the server session, not from 
 - `modules/risk/` — causal demand/arrival/probability engine, snapshots, recalculation API and jobs
 - `modules/signals/` — seasonality dataset + FX providers (manual / CBN NFEM)
 - `modules/alerts/` — lifecycle sync from risk, acknowledge/resolve API, hysteresis and escalation
-- `modules/notifications/` — pending_delivery records only (SMTP deferred to Stage 13)
+- `modules/notifications/` — SMTP provider, templates, delivery job, cooldown, recipient verification
 - `modules/explanations/` — request builder, OpenAI provider, validation, fallback, usage metering, job + API
-- `modules/audit/repository.py` — append-only auth, settings, catalog, stock, onboarding, import, order, alert, and explanation events
-- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity through explanations isolation
+- `modules/audit/repository.py` — append-only auth, settings, catalog, stock, onboarding, import, order, alert, explanation, and verification events
+- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity through notifications isolation
 
-**Not started:** SMTP delivery, frontend screens, and a dedicated AI-usage read API.
+**Not started:** frontend screens and a dedicated AI-usage read API. See `docs/NOTIFICATIONS.md`.
 
 Routers validate and authorise. Services hold business rules and take a `Clock`. Workspace repositories are the code that reads tenant rows, and they require `TenantContext`. Account tables are not tenant tables (D-017). Business code does not call `datetime.now()`.
 

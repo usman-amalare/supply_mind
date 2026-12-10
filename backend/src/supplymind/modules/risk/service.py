@@ -96,35 +96,50 @@ class RiskService:
         result = assess(inputs, now=now)
         existing = self._repo.get_by_inputs_hash(product_id, result.inputs_hash)
         if existing is not None:
-            self._sync_alerts(existing)
+            notification_ids = self._sync_alerts(existing)
             self._session.commit()
+            self._enqueue_notifications(notification_ids)
             return RiskRecalculateResponse(snapshot=_view(existing), reused_existing=True)
         row = _to_row(result)
         try:
             self._repo.add(row)
             self._session.flush()
-            self._sync_alerts(row)
+            notification_ids = self._sync_alerts(row)
             self._session.commit()
         except IntegrityError:
             self._session.rollback()
             existing = self._repo.get_by_inputs_hash(product_id, result.inputs_hash)
             if existing is None:
                 raise
-            self._sync_alerts(existing)
+            notification_ids = self._sync_alerts(existing)
             self._session.commit()
+            self._enqueue_notifications(notification_ids)
             return RiskRecalculateResponse(snapshot=_view(existing), reused_existing=True)
+        self._enqueue_notifications(notification_ids)
         self._session.refresh(row)
         return RiskRecalculateResponse(snapshot=_view(row), reused_existing=False)
 
-    def _sync_alerts(self, snapshot: RiskSnapshot) -> None:
+    def _sync_alerts(self, snapshot: RiskSnapshot) -> list[UUID]:
         from supplymind.modules.alerts.service import AlertService
 
-        AlertService(
+        return AlertService(
             self._session,
             self._tenant,
             clock=self._clock,
             request_id=self._request_id,
         ).sync_from_snapshot(snapshot)
+
+    def _enqueue_notifications(self, notification_ids: list[UUID]) -> None:
+        from supplymind.modules.notifications.delivery import enqueue_notification_deliveries
+
+        enqueue_notification_deliveries(
+            self._session,
+            self._tenant,
+            notification_ids,
+            clock=self._clock,
+            settings=self._settings,
+            request_id=self._request_id,
+        )
 
     def schedule_recalculate(self, product_id: UUID) -> None:
         """Enqueue a deduped job. Never raises to callers (business path safety)."""

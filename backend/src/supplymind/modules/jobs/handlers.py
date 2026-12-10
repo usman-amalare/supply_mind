@@ -132,6 +132,39 @@ def _handle_explanation_generate(
         raise PermanentJobError(exc.code) from exc
 
 
+class NotificationDeliverPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    notification_id: str
+
+
+def _handle_notification_deliver(
+    job: Job,
+    session: Session,
+    *,
+    clock: Clock,
+    settings: Settings,
+) -> None:
+    from uuid import UUID
+
+    from supplymind.modules.notifications.delivery import NotificationDeliveryService
+
+    if job.workspace_id is None:
+        raise PermanentJobError("notification.deliver requires workspace_id")
+    payload = NotificationDeliverPayload.model_validate(job.payload)
+    try:
+        notification_id = UUID(payload.notification_id)
+    except ValueError as exc:
+        raise PermanentJobError("Invalid notification_id") from exc
+    NotificationDeliveryService(
+        session,
+        TenantContext(job.workspace_id),
+        clock=clock,
+        settings=settings,
+        request_id=job.request_id,
+    ).deliver(notification_id)
+
+
 _REGISTRY: dict[str, JobTypeSpec] = {}
 
 
@@ -216,6 +249,15 @@ def _ensure_builtins() -> None:
                 name="explanation.generate",
                 payload_model=ExplanationGeneratePayload,
                 handler=_handle_explanation_generate,
+                requires_workspace=True,
+            )
+        )
+    if "notification.deliver" not in _REGISTRY:
+        register_job_type(
+            JobTypeSpec(
+                name="notification.deliver",
+                payload_model=NotificationDeliverPayload,
+                handler=_handle_notification_deliver,
                 requires_workspace=True,
             )
         )

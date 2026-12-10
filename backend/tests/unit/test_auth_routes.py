@@ -14,6 +14,14 @@ ISOLATION_TESTS = {
     ("PATCH", "/api/v1/workspace"): "test_workspace_body_cannot_switch_tenant",
     ("GET", "/api/v1/workspace/settings"): "test_settings_are_isolated_between_workspaces",
     ("PATCH", "/api/v1/workspace/settings"): "test_settings_patch_cannot_change_another_workspace",
+    (
+        "POST",
+        "/api/v1/workspace/notification-recipients/verification-requests",
+    ): "test_notification_recipient_verification_is_isolated",
+    (
+        "POST",
+        "/api/v1/workspace/notification-recipients/verifications",
+    ): "test_notification_recipient_verification_is_isolated",
     ("GET", "/api/v1/onboarding"): "test_onboarding_isolation_and_csrf",
     ("POST", "/api/v1/onboarding/advance"): "test_onboarding_isolation_and_csrf",
     ("POST", "/api/v1/sales-imports"): "test_sales_routes_are_isolated",
@@ -160,6 +168,7 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
     import tests.integration.test_fx as fx_tests
     import tests.integration.test_identity as identity_tests
     import tests.integration.test_inventory as inventory_tests
+    import tests.integration.test_notifications_delivery as notifications_tests
     import tests.integration.test_onboarding as onboarding_tests
     import tests.integration.test_orders as orders_tests
     import tests.integration.test_risk as risk_tests
@@ -176,6 +185,7 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
         fx_tests,
         alerts_tests,
         explanation_tests,
+        notifications_tests,
     )
     app = create_app(build_settings())
     api_routes = [

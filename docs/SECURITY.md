@@ -36,7 +36,7 @@ A user with no membership, or with more than one, is denied. Settings for the ca
 
 Catalog vendors, products, and product–vendor links are isolated in Stage 3. Stock adjustments and product stock summaries are isolated in Stage 4. Onboarding status and advance are isolated to the session workspace (D-020). Sales imports and product sales reads are isolated in Stage 5 (D-021). Foreign ids return `404`. List endpoints never mix workspaces. Soft archive keeps rows; archived SKUs stay reserved by the case-insensitive unique index. Adjustments on archived products are refused with the same `404`.
 
-Section 9 also requires an isolation test for every later resource type. Orders, risk snapshots, alerts, and explanations are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`, `test_alerts_are_isolated`, `test_explanations_are_isolated`). FX routes are authenticated (`test_fx_routes_require_auth`); `fx_rates` is a global table without `workspace_id` (D-006), so observations are not tenant-scoped. Remaining: dedicated usage-read APIs and notification-delivery APIs (SMTP is Stage 13). `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
+Section 9 also requires an isolation test for every later resource type. Orders, risk snapshots, alerts, explanations, and notification-recipient verification are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`, `test_alerts_are_isolated`, `test_explanations_are_isolated`, `test_notification_recipient_verification_is_isolated`). FX routes are authenticated (`test_fx_routes_require_auth`); `fx_rates` is a global table without `workspace_id` (D-006), so observations are not tenant-scoped. Remaining: dedicated usage-read APIs. `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
 
 Alert acknowledge/resolve and explanation generate mutations require CSRF. Cross-workspace alert/explanation ids return `404`.
 
@@ -52,7 +52,7 @@ When `FX_PROVIDER=cbn_nfem`, the worker/API calls the public CBN NFEM JSON feed 
 
 Reset tokens are single-use, hashed, and short-lived. The request response is empty for every email. The confirm error is the same for an unknown, expired, or used token.
 
-No email is sent. The token is returned only to a delivery method the HTTP layer does not call. Reset cannot be completed by a user until the notification stage sends mail. `email_verified_at` is not set. Notifications must not treat an address as verified.
+Stage 13 delivers reset mail through the SMTP provider when configured. Tokens are never logged or returned in HTTP bodies. Alert notification recipients use `notification_recipients` verification, not `users.email_verified_at`. Logs must not include SMTP passwords, message bodies, or raw tokens. See `docs/NOTIFICATIONS.md` and D-029.
 
 ## Audit
 

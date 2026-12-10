@@ -80,7 +80,7 @@ Requires the session cookie. Returns a new `csrf_token` and invalidates the prev
 
 ### `POST /api/v1/auth/password-resets`
 
-Body: `email`. Always `204` with an empty body, whether or not the email exists. A hashed single-use token is stored for `PASSWORD_RESET_TTL_MINUTES` (default 30) when the account is active. The token is not returned and email is not sent. A person cannot complete reset until mail delivery exists.
+Body: `email`. Always `204` with an empty body, whether or not the email exists. A hashed single-use token is stored for `PASSWORD_RESET_TTL_MINUTES` (default 30) when the account is active. The token is never returned. When SMTP is enabled and configured, the reset email is sent (Stage 13).
 
 ### `POST /api/v1/auth/password-resets/confirm`
 
@@ -100,11 +100,19 @@ Body: any non-empty subset of `name`, `industry`, `size_band`. Requires CSRF. Ex
 
 ### `GET /api/v1/workspace/settings`
 
-Returns `notification_prefs` (`recipient_emails`, `cooldown_hours`), `enabled_risk_factors` (`vendor_reliability`, `fx_rate`, `seasonality`), `fx_delay_beta` (nullable owner assumption), and `fx_rate_type` (nullable preferred observation type). Alert thresholds and AI caps remain out of this response.
+Returns `notification_prefs` (`recipient_emails`, `cooldown_hours`), `enabled_risk_factors` (`vendor_reliability`, `fx_rate`, `seasonality`), `fx_delay_beta` (nullable owner assumption), and `fx_rate_type` (nullable preferred observation type). Alert thresholds and AI caps remain out of this response. Adding recipient emails creates unverified `notification_recipients` rows; alert SMTP requires verification (below).
 
 ### `PATCH /api/v1/workspace/settings`
 
-Body: any non-empty subset of `notification_prefs`, `enabled_risk_factors`, `fx_delay_beta`, and `fx_rate_type`. Requires CSRF. Present fields replace those values; omitted fields are unchanged. Risk-factor lists are deduped and stored in canonical order. Setting `fx_delay_beta` is an explicit owner assumption (no invented default).
+Body: any non-empty subset of `notification_prefs`, `enabled_risk_factors`, `fx_delay_beta`, and `fx_rate_type`. Requires CSRF. Present fields replace those values; omitted fields are unchanged. Risk-factor lists are deduped and stored in canonical order. Setting `fx_delay_beta` is an explicit owner assumption (no invented default). Replacing `recipient_emails` drops verification for removed addresses.
+
+### `POST /api/v1/workspace/notification-recipients/verification-requests`
+
+Body: `{ "email" }`. CSRF. Sends a verification message when SMTP is configured. Address must already be in notification prefs. `204`.
+
+### `POST /api/v1/workspace/notification-recipients/verifications`
+
+Body: `{ "email", "token" }`. CSRF. Confirms the token for the current workspace only. `204` or `400`.
 
 Missing settings for the caller's own workspace return `404` `not_found`. Another workspace's settings are not addressable on these routes.
 
@@ -322,7 +330,7 @@ Authenticated + CSRF. Open → acknowledged. Records actor and timestamp. Wrong 
 
 Authenticated + CSRF. Open or acknowledged → resolved (manual). Records actor and timestamp. Wrong status → `409`. Foreign id → `404`.
 
-Notification rows may be created for `opened` / `escalated` with status `pending_delivery`. **Email is not sent in Stage 11** (SMTP is Stage 13).
+Notification rows may be created for `opened` / `escalated` with status `pending_delivery`. Delivery runs via job `notification.deliver` (SMTP). See `docs/NOTIFICATIONS.md`.
 
 ## Explanations
 

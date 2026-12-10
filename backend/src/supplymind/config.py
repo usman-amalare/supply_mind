@@ -75,7 +75,14 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: SecretStr | None = None
     smtp_from: str | None = None
+    smtp_from_name: str | None = Field(default="SupplyMind")
+    # Legacy boolean; smtp_tls_mode takes precedence when set explicitly via env.
     smtp_use_tls: bool = False
+    # none = plain (Mailpit); starttls = upgrade; implicit = TLS from connect (465).
+    smtp_tls_mode: Literal["none", "starttls", "implicit"] | None = None
+    smtp_timeout_s: float = Field(default=20.0, gt=0)
+    smtp_enabled: bool = False
+    email_verification_ttl_minutes: int = Field(default=60, ge=5, le=10080)
     # Stage 7 worker (ASSUMED names; PostgreSQL remains the queue).
     job_max_attempts: int = Field(default=5, ge=1, le=100)
     job_default_priority: int = Field(default=100)
@@ -92,6 +99,7 @@ class Settings(BaseSettings):
         "smtp_host",
         "smtp_username",
         "smtp_from",
+        "smtp_from_name",
         mode="before",
     )
     @classmethod
@@ -184,6 +192,19 @@ class Settings(BaseSettings):
             and self.ai_monthly_token_cap is not None
             and self.ai_monthly_cost_cap is not None
         )
+
+    def resolved_smtp_tls_mode(self) -> Literal["none", "starttls", "implicit"]:
+        if self.smtp_tls_mode is not None:
+            return self.smtp_tls_mode
+        return "starttls" if self.smtp_use_tls else "none"
+
+    def smtp_delivery_configured(self) -> bool:
+        """True when delivery is explicitly enabled and host/from are set."""
+        return bool(self.smtp_enabled and self.smtp_host and self.smtp_from)
+
+    def public_app_base_url(self) -> str | None:
+        origins = self.frontend_origin_list()
+        return origins[0] if origins else None
 
 
 @lru_cache(maxsize=1)

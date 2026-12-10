@@ -1,8 +1,13 @@
-"""Notification attempts. Delivery is deferred to Stage 13 (SMTP).
+"""Notification attempts and recipient verification.
 
-``event_key`` distinguishes multiple escalations on one alert, e.g.
-``escalated:medium:high`` vs ``escalated:high:critical``, while keeping
-idempotent uniqueness per (alert, event_key, recipient).
+Delivery states (application-level ``status`` string):
+
+- ``pending_delivery`` → ``sending`` → ``sent``
+- ``pending_delivery`` | ``deferred`` → ``sending`` → ``deferred`` (cooldown / transient)
+- ``sending`` → ``failed`` (permanent / exhausted)
+- Abandoned ``sending`` recovers to ``pending_delivery``
+
+Cooldown transitions never invent ``sent`` without SMTP acceptance.
 """
 
 from __future__ import annotations
@@ -18,8 +23,19 @@ from supplymind.db.base import Base
 from supplymind.db.enums import NotificationEvent, pg_enum
 from supplymind.db.mixins import TimestampMixin, UUIDPrimaryKeyMixin, WorkspaceIdMixin
 
-# Delivery deferred until Stage 13 SMTP. Never mark as sent in Stage 11.
 NOTIFICATION_STATUS_PENDING_DELIVERY = "pending_delivery"
+NOTIFICATION_STATUS_SENDING = "sending"
+NOTIFICATION_STATUS_SENT = "sent"
+NOTIFICATION_STATUS_DEFERRED = "deferred"
+NOTIFICATION_STATUS_FAILED = "failed"
+
+NOTIFICATION_DELIVERABLE_STATUSES = frozenset(
+    {
+        NOTIFICATION_STATUS_PENDING_DELIVERY,
+        NOTIFICATION_STATUS_DEFERRED,
+        NOTIFICATION_STATUS_SENDING,
+    }
+)
 
 
 class Notification(UUIDPrimaryKeyMixin, WorkspaceIdMixin, TimestampMixin, Base):
@@ -51,3 +67,29 @@ class Notification(UUIDPrimaryKeyMixin, WorkspaceIdMixin, TimestampMixin, Base):
     last_error: Mapped[str | None] = mapped_column(Text)
     provider_message_id: Mapped[str | None] = mapped_column(String(255))
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NotificationRecipient(UUIDPrimaryKeyMixin, WorkspaceIdMixin, TimestampMixin, Base):
+    """Per-workspace notification recipient verification state.
+
+    Distinct from ``users.email_verified_at``, which covers the account login email only.
+    """
+
+    __tablename__ = "notification_recipients"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "email",
+            name="uq_notification_recipients_workspace_email",
+        ),
+        ForeignKeyConstraint(
+            ["workspace_id"],
+            ["workspaces.id"],
+            name="fk_notification_recipients_workspace",
+        ),
+    )
+
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verification_token_hash: Mapped[str | None] = mapped_column(String(64))
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

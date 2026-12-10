@@ -42,6 +42,7 @@ EXPECTED_TABLES = {
     "fx_rates",
     "jobs",
     "memberships",
+    "notification_recipients",
     "notifications",
     "order_lines",
     "orders",

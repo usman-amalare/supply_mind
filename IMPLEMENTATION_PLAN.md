@@ -161,6 +161,12 @@ Alert open/ack/resolve/auto-resolve; stock-out from medium+ bands; reorder-point
 
 §12.2 request builder from persisted snapshots; §12.4 validation; deterministic fallback; official `openai` SDK adapter; cache via `explanations` unique key; `explanation.generate` job; usage metering/`blocked_requests` when caps configured; API generate/get routes; isolation tests. Docs: `docs/EXPLANATIONS.md`, D-028. Default without key/model/prices/caps is fallback only (D-008 unresolved).
 
+## Stage 13 — SMTP email notification delivery
+
+**Status:** Implemented (live Mailpit/production SMTP **UNVERIFIED** in CI). **Date:** 2026-12-10.
+
+`EmailProvider` + `aiosmtplib` SMTP; delivery states; `notification.deliver` jobs; send-time 24h per-product cooldown with critical bypass; `notification_recipients` verification (migration `0007`); password-reset mail; templates; Mailpit docs. Decisions: D-029. Docs: `docs/NOTIFICATIONS.md`.
+
 ## Later stages (Proposed, reconstructed)
 
 Do not start a stage until the previous one's acceptance criteria are recorded as passed.
@@ -170,7 +176,7 @@ Do not start a stage until the previous one's acceptance criteria are recorded a
 | 10 | *(Folded into Stage 9 — causal Shapley shipped as D-026. Reserved if further DAG tooling is justified.)* | — |
 | 11 | Alert lifecycle, dedupe, hysteresis, cooldown | **Done** |
 | 12 | Explanation provider, fallback, validation, cache, caps | **Done** (live model still unverified) |
-| 13 | Email notifications over SMTP. Mailpit locally. Delivery without credentials is a tested failure, not a fake send | Stage 11 |
+| 13 | Email notifications over SMTP. Mailpit locally. Delivery without credentials is a tested failure, not a fake send | **Done** (live SMTP unverified) |
 | 14 | Monitoring, audit completeness, rate limits on the expensive routes, bandit and pip-audit gate | Stages 2–13 as applicable |
 | 15 | OpenAPI freeze for the built routes and generated TypeScript types | Stable routes from the stages above |
 | 16 | Frontend application, after those contracts | Stage 15 for the screens being built |
@@ -189,21 +195,20 @@ The product brief's pilot (3–5 businesses for 4 weeks) and the "Naira rate upd
 - No agreed AI monthly cap (D-008).
 - FX default remains `manual`; `cbn_nfem` is optional after live verification (D-026). Brief unattended-update criterion still unmet on default.
 - Some lunar 2027–2028 and national 2028 school rows remain `needs_verification`.
-- Password-reset email is not sent. The token API exists; delivery is Stage 13 (D-017).
-- Email verification is not implemented.
+- Password-reset and alert email require `SMTP_ENABLED` and verified recipients; live SMTP outside mocked tests is unverified (D-029).
 - Vendor and product restore-from-archive is not implemented.
 - Stock `source_ref` is not an idempotency key; only one `initial` per product is enforced (D-019).
 - Detected ledger `mismatch` is reported, not auto-repaired.
 - Workspace currency/timezone are not editable via the company-profile API (D-020).
 - Sales import `replace` without `deduct_from_stock` does not reverse a prior stock deduction (D-021).
-- The Section 9 isolation suite for dedicated usage-read and notification-delivery APIs waits for those routes. Settings through explanations are covered.
+- The Section 9 isolation suite for dedicated usage-read APIs waits for those routes. Settings through notification verification are covered.
 - Order receipt reversal / editing delivered history is not implemented (D-023).
 - Auth rate limits are in-process only and use the socket address, not a forwarded client IP.
 - `TRUNCATE` on append-only tables is not blocked (D-011).
 
 ## Next valid stage
 
-Stage 13 — email notifications over SMTP (Mailpit locally). Do not start frontend screens. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
+Stage 14 — monitoring, audit completeness, rate limits on expensive routes, bandit and pip-audit gates as applicable. Do not start frontend screens until Stage 15 contracts. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
 
 ## Command log
 
@@ -384,4 +389,16 @@ Commands from `backend/` unless noted.
 - `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0. No issues identified.
 - `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped.
 - `uv run pytest` — exit 0. **217 passed**, 1 warning, 58.16s. No new Alembic revision (existing `explanations` / `ai_usage` tables). Live OpenAI not called.
+
+### Measured 2026-12-10 — Stage 13 (SMTP notifications)
+
+Commands from `backend/` unless noted.
+
+- `uv add aiosmtplib` — exit 0 (`aiosmtplib==5.1.3`).
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0.
+- `uv run mypy` — exit 0 (`144` source files).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0. No issues identified.
+- `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped.
+- `uv run pytest` — exit 0. **243 passed**, 1 warning, 57.11s. Migration `0007_notification_recipients` included (upgrade/downgrade/`alembic check` against local Postgres 16). Live Mailpit SMTP not called in CI.
 

@@ -2,7 +2,7 @@
 
 The raw session token leaves this service only so the router can set a cookie.
 Password-reset tokens are returned only to a delivery adapter. The HTTP layer
-discards that return value. Email delivery is not implemented.
+must not put the token in the response; Stage 13 SMTP delivers it by email.
 """
 
 from __future__ import annotations
@@ -264,11 +264,13 @@ class IdentityService:
         self._session.commit()
         return raw
 
-    def prepare_password_reset(self, *, email: str, request_id: str | None) -> str | None:
-        """Store a single-use token and return it for a delivery adapter.
+    def prepare_password_reset(
+        self, *, email: str, request_id: str | None
+    ) -> tuple[str, str] | None:
+        """Store a single-use token and return ``(canonical_email, raw_token)``.
 
-        Returns None when no active account exists. Callers that speak HTTP
-        must ignore the return value. This method does not send email.
+        Returns None when no active account exists. HTTP callers must never
+        put the token in the response; they may hand it to the mailer only.
         """
         self._spend_dummy("password-reset-request")
         try:
@@ -295,7 +297,7 @@ class IdentityService:
         )
         self._audit_reset_requested(user.id, request_id)
         self._session.commit()
-        return raw
+        return canonical, raw
 
     def confirm_password_reset(
         self,

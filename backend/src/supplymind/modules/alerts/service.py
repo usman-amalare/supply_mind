@@ -56,6 +56,7 @@ class AlertService:
         self._clock = clock
         self._actor_id = actor_id
         self._request_id = request_id
+        self.created_notification_ids: list[UUID] = []
 
     def list_alerts(
         self,
@@ -144,10 +145,15 @@ class AlertService:
         self._session.refresh(row)
         return _view(row)
 
-    def sync_from_snapshot(self, snapshot: RiskSnapshot) -> None:
-        """Idempotent lifecycle sync. Does not commit — caller owns the transaction."""
+    def sync_from_snapshot(self, snapshot: RiskSnapshot) -> list[UUID]:
+        """Idempotent lifecycle sync. Does not commit — caller owns the transaction.
+
+        Returns notification ids created in this sync so the caller can enqueue
+        delivery after a successful commit.
+        """
         from sqlalchemy import select
 
+        self.created_notification_ids = []
         settings = self._session.scalar(
             select(WorkspaceSettings).where(
                 WorkspaceSettings.workspace_id == self._tenant.workspace_id
@@ -157,6 +163,7 @@ class AlertService:
         prefs = _notification_prefs(None if settings is None else dict(settings.notification_prefs))
         self._sync_stockout(snapshot, thresholds=thresholds, prefs=prefs)
         self._sync_reorder(snapshot, prefs=prefs)
+        return list(self.created_notification_ids)
 
     def _sync_stockout(
         self,
@@ -193,11 +200,7 @@ class AlertService:
                 snapshot_id=snapshot.id,
             )
             if created is not None:
-                self._emit_opened(
-                    created,
-                    prefs=prefs,
-                    bypass_cooldown=band == RiskBand.CRITICAL,
-                )
+                self._emit_opened(created, prefs=prefs)
             return
 
         active.snapshot_id = snapshot.id
@@ -215,14 +218,13 @@ class AlertService:
                 after=_audit_payload(active),
                 request_id=self._request_id,
             )
-            # Escalation records always emit (idempotent event_key). Critical also
-            # bypasses the opened-notification cooldown path if ever shared.
+            # Escalation records always emit (idempotent event_key). Send-time
+            # cooldown (Stage 13) bypasses only for escalation to critical.
             self._emit_escalated(
                 active,
                 from_severity=previous,
                 to_severity=band,
                 prefs=prefs,
-                bypass_cooldown=band == RiskBand.CRITICAL,
             )
 
     def _sync_reorder(
@@ -253,7 +255,7 @@ class AlertService:
             snapshot_id=snapshot.id,
         )
         if created is not None:
-            self._emit_opened(created, prefs=prefs, bypass_cooldown=False)
+            self._emit_opened(created, prefs=prefs)
 
     def _open_alert(
         self,
@@ -324,14 +326,12 @@ class AlertService:
         alert: Alert,
         *,
         prefs: dict[str, object],
-        bypass_cooldown: bool,
     ) -> None:
         self._emit(
             alert,
             event=NotificationEvent.OPENED,
             event_key="opened",
             prefs=prefs,
-            bypass_cooldown=bypass_cooldown,
         )
 
     def _emit_escalated(
@@ -341,7 +341,6 @@ class AlertService:
         from_severity: RiskBand,
         to_severity: RiskBand,
         prefs: dict[str, object],
-        bypass_cooldown: bool,
     ) -> None:
         key = f"escalated:{from_severity.value}:{to_severity.value}"
         self._emit(
@@ -349,7 +348,6 @@ class AlertService:
             event=NotificationEvent.ESCALATED,
             event_key=key,
             prefs=prefs,
-            bypass_cooldown=bypass_cooldown,
         )
 
     def _emit(
@@ -359,25 +357,12 @@ class AlertService:
         event: NotificationEvent,
         event_key: str,
         prefs: dict[str, object],
-        bypass_cooldown: bool,
     ) -> None:
         recipients = prefs.get("recipient_emails")
         if not isinstance(recipients, list) or not recipients:
             return
-        # Per-product cooldown suppresses duplicate *opened* notifications.
-        # Escalation rows always record (idempotent event_key). Opening at
-        # critical bypasses the opened cooldown (master-prompt §10.7).
-        raw_cooldown = prefs.get("cooldown_hours", 24)
-        cooldown = raw_cooldown if isinstance(raw_cooldown, int) else 24
-        now = self._clock.now()
-        if (
-            event == NotificationEvent.OPENED
-            and not bypass_cooldown
-            and self._notifications.product_notified_within(
-                alert.product_id, now=now, cooldown_hours=cooldown
-            )
-        ):
-            return
+        # Always record notification rows. Per-product send cooldown and
+        # critical bypass are enforced at SMTP delivery (Stage 13 / §10.7).
         for recipient in recipients:
             if not isinstance(recipient, str) or not recipient.strip():
                 continue
@@ -396,12 +381,13 @@ class AlertService:
                 recipient=recipient.strip(),
                 status=NOTIFICATION_STATUS_PENDING_DELIVERY,
                 attempts=0,
-                last_error="delivery_deferred_until_stage_13",
+                last_error=None,
             )
             try:
                 with self._session.begin_nested():
                     self._notifications.add(row)
                     self._session.flush()
+                self.created_notification_ids.append(row.id)
             except IntegrityError:
                 continue
 

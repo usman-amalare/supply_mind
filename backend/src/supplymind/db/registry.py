@@ -9,7 +9,7 @@ from supplymind.modules.explanations.models import AiUsage, Explanation
 from supplymind.modules.identity.models import PasswordResetToken, Session, User
 from supplymind.modules.inventory.models import StockAdjustment
 from supplymind.modules.jobs.models import Job
-from supplymind.modules.notifications.models import Notification
+from supplymind.modules.notifications.models import Notification, NotificationRecipient
 from supplymind.modules.orders.models import Order, OrderLine
 from supplymind.modules.risk.models import RiskSnapshot
 from supplymind.modules.sales.models import CsvImport, CsvImportRow, SalesCoverage, SalesDaily
@@ -27,6 +27,7 @@ __all__ = [
     "Job",
     "Membership",
     "Notification",
+    "NotificationRecipient",
     "Order",
     "OrderLine",
     "PasswordResetToken",

@@ -930,7 +930,7 @@ def _issue_reset(database_url: str, clock: FrozenClock, email: str) -> str:
     engine = make_engine(database_url)
     session = make_session_factory(engine)()
     try:
-        token = IdentityService(
+        prepared = IdentityService(
             session,
             clock,
             build_settings(**_params(database_url)),
@@ -938,7 +938,8 @@ def _issue_reset(database_url: str, clock: FrozenClock, email: str) -> str:
     finally:
         session.close()
         engine.dispose()
-    assert token is not None
+    assert prepared is not None
+    _email, token = prepared
     return token
 
 

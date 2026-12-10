@@ -161,6 +161,9 @@ class WorkspaceService:
             updated = self._repo.replace_notification_prefs(stored)
             if updated is None:
                 raise _NOT_FOUND
+            from supplymind.modules.notifications.repository import NotificationRepository
+
+            NotificationRepository(self._session, self._tenant).sync_emails(emails)
             after["recipient_emails"] = emails
             after["cooldown_hours"] = body.notification_prefs.cooldown_hours
         if "enabled_risk_factors" in body.model_fields_set:
