@@ -45,6 +45,10 @@ ISOLATION_TESTS = {
     ("GET", "/api/v1/fx/status"): "test_fx_routes_require_auth",
     ("POST", "/api/v1/fx/manual"): "test_fx_routes_require_auth",
     ("POST", "/api/v1/fx/refresh"): "test_fx_routes_require_auth",
+    ("GET", "/api/v1/alerts"): "test_alerts_are_isolated",
+    ("GET", "/api/v1/alerts/{alert_id}"): "test_alerts_are_isolated",
+    ("POST", "/api/v1/alerts/{alert_id}/acknowledge"): "test_alerts_are_isolated",
+    ("POST", "/api/v1/alerts/{alert_id}/resolve"): "test_alerts_are_isolated",
     ("GET", "/api/v1/vendors"): "test_vendors_list_cannot_see_other_workspace",
     ("POST", "/api/v1/vendors"): "test_catalog_create_rejects_foreign_workspace_id",
     ("GET", "/api/v1/vendors/{vendor_id}"): "test_vendors_list_cannot_see_other_workspace",
@@ -137,6 +141,7 @@ def test_unsafe_routes_require_csrf_or_are_explicitly_exempt() -> None:
 
 
 def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
+    import tests.integration.test_alerts as alerts_tests
     import tests.integration.test_catalog as catalog_tests
     import tests.integration.test_fx as fx_tests
     import tests.integration.test_identity as identity_tests
@@ -155,6 +160,7 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
         orders_tests,
         risk_tests,
         fx_tests,
+        alerts_tests,
     )
     app = create_app(build_settings())
     api_routes = [

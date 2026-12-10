@@ -58,6 +58,10 @@ class Alert(UUIDPrimaryKeyMixin, WorkspaceIdMixin, TimestampMixin, Base):
     severity: Mapped[RiskBand] = mapped_column(
         pg_enum(RiskBand, "ck_alerts_severity"), nullable=False
     )
+    # Band that opened the alert (stockout hysteresis uses this edge, not the latest).
+    triggering_band: Mapped[RiskBand | None] = mapped_column(
+        pg_enum(RiskBand, "ck_alerts_triggering_band")
+    )
     status: Mapped[AlertStatus] = mapped_column(
         pg_enum(AlertStatus, "ck_alerts_status"),
         nullable=False,

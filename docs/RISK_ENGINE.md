@@ -155,11 +155,23 @@ Map: `<40 → low`, `40–69 → medium`, `≥70 → high`. Stored in `data_qual
 - `dowhy` / `pgmpy` are not dependencies (D-026): exact Shapley for n≤3 and a hand placebo suffice; no measured gain justified adding them.
 - Synthetic or unit-test data is not evidence of real-world predictive accuracy.
 
-## 10. Known limitations (Stage 9)
+## 10. Alert synchronization (Stage 11)
+
+After a successful recalculation (new snapshot **or** reused `inputs_hash`), `RiskService` runs `AlertService.sync_from_snapshot` in the same transaction:
+
+- `stockout_risk` opens when band is `medium` / `high` / `critical` and probability is non-null.
+- `reorder_point_reached` opens when evidence flag is true (independent of stock-out band).
+- Severity increases update the open alert and record escalation notifications (`escalated:{from}:{to}`).
+- Stock-out auto-resolve uses hysteresis against the **triggering** band's lower edge (default −0.05). Reorder alerts clear when the flag is false (no probability hysteresis).
+- Insufficient-evidence / null probability does not open stock-out alerts.
+
+Risk formulas are unchanged. Alert failures roll back with the recalculation transaction.
+
+## 11. Known limitations
 
 - Normal demand approximation; intermittent demand not Croston.
 - Vendor empirical distributions are unweighted frequencies.
-- Alert lifecycle not opened here (Stage 11).
-- Backtest harness not built in this stage.
+- Email delivery for alert notifications is deferred to Stage 13 (`pending_delivery` only).
+- Backtest harness not built.
 - Lunar dates for 2027–2028 and the national 2028 school placeholder remain `needs_verification` until cited confirmation.
 - Automatic FX requires `FX_PROVIDER=cbn_nfem`; default remains manual.

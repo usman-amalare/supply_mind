@@ -1,1 +1,1 @@
-"""Alert storage. The lifecycle service is not implemented."""
+"""Alert lifecycle (Stage 11). Email delivery is deferred to Stage 13."""

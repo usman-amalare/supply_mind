@@ -356,3 +356,21 @@ The Stage 9 execution brief combines plan Stages 9 and 10 (signals + causal). En
 **Libraries:** `dowhy` and `pgmpy` were evaluated and **not** added. Exact enumeration for n≤3 and a deterministic shuffled-FX placebo meet Section 11 without a measured gain from those packages.
 
 **Settings API:** `GET|PATCH /workspace/settings` now includes optional `fx_delay_beta` and `fx_rate_type` (owner assumption / preferred type).
+
+## D-027 — Alert lifecycle (Stage 11)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+**Thresholds:** Create `stockout_risk` for `medium` / `high` / `critical` only (not `low`, null probability, or insufficient evidence). `reorder_point_reached` is independent when the snapshot evidence flag is true.
+
+**Hysteresis:** Persist `triggering_band` at open. Auto-resolve stock-out when `P <= lower_edge(triggering_band) - resolve_hysteresis` (default `0.05` from workspace `alert_thresholds`). Do not reopen historical rows; a later qualifying risk creates a new alert. Reorder alerts do not use probability hysteresis.
+
+**Escalation:** Update the active alert on severity increase; emit one notification per step via `event_key` (`escalated:{from}:{to}`). Same-severity recalculation emits nothing. Uniqueness is `(alert_id, event_key, recipient)` (migration `0006`), replacing `(alert_id, event, recipient)`.
+
+**Cooldown:** Default 24h per product for **opened** notifications. Opening at `critical` bypasses cooldown. Escalation rows always record (idempotent `event_key`) so medium→high→critical yields two escalation records.
+
+**Delivery:** Stage 11 creates notification rows with `status=pending_delivery` and `last_error=delivery_deferred_until_stage_13`. No SMTP jobs. Stage 13 owns delivery.
+
+**Risk integration:** `RiskService.recalculate` syncs alerts after new snapshots and on `inputs_hash` reuse, inside the same transaction.
+
+**API:** `GET /alerts`, `GET /alerts/{id}`, `POST .../acknowledge`, `POST .../resolve` (CSRF on mutations). Isolation covered by `test_alerts_are_isolated`.

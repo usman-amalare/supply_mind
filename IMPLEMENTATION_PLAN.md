@@ -149,6 +149,12 @@ Combines reconstructed plan Stages 9–10 per the Stage 9 execution brief (D-026
 
 **Not acceptance of this stage:** alert lifecycle, explanations, email, backtest accuracy claims, or the brief’s unattended FX criterion while default provider is manual.
 
+## Stage 11 — Alert lifecycle
+
+**Status:** Implemented. **Date:** 2026-12-10.
+
+Alert open/ack/resolve/auto-resolve; stock-out from medium+ bands; reorder-point alerts; hysteresis on triggering band; multi-step escalation notifications with `event_key`; per-product opened cooldown (critical open bypass); risk sync on new and reused snapshots; migration `0006`; API + isolation tests. Notification rows are `pending_delivery` only — **no SMTP** (Stage 13). Decisions: D-027.
+
 ## Later stages (Proposed, reconstructed)
 
 Do not start a stage until the previous one's acceptance criteria are recorded as passed.
@@ -156,7 +162,7 @@ Do not start a stage until the previous one's acceptance criteria are recorded a
 | Stage | Objective | Prerequisites |
 |---|---|---|
 | 10 | *(Folded into Stage 9 — causal Shapley shipped as D-026. Reserved if further DAG tooling is justified.)* | — |
-| 11 | Alert lifecycle, dedupe, hysteresis, cooldown | Stage 8, jobs for async paths |
+| 11 | Alert lifecycle, dedupe, hysteresis, cooldown | **Done** (this section) |
 | 12 | Explanation provider, fallback, validation, cache, caps. Live OpenAI stays unverified without a real credential and a documented model id | Stage 11 |
 | 13 | Email notifications over SMTP. Mailpit locally. Delivery without credentials is a tested failure, not a fake send | Stage 11 |
 | 14 | Monitoring, audit completeness, rate limits on the expensive routes, bandit and pip-audit gate | Stages 2–13 as applicable |
@@ -184,14 +190,14 @@ The product brief's pilot (3–5 businesses for 4 weeks) and the "Naira rate upd
 - Detected ledger `mismatch` is reported, not auto-repaired.
 - Workspace currency/timezone are not editable via the company-profile API (D-020).
 - Sales import `replace` without `deduct_from_stock` does not reverse a prior stock deduction (D-021).
-- The Section 9 isolation suite for alerts, explanations, usage, and notifications waits for those routes. Settings, vendors, products, product–vendor links, stock, onboarding, sales imports, orders, and risk snapshots are covered.
+- The Section 9 isolation suite for explanations, usage, and notification-delivery APIs waits for those routes. Settings, vendors, products, product–vendor links, stock, onboarding, sales imports, orders, risk snapshots, and alerts are covered.
 - Order receipt reversal / editing delivered history is not implemented (D-023).
 - Auth rate limits are in-process only and use the socket address, not a forwarded client IP.
 - `TRUNCATE` on append-only tables is not blocked (D-011).
 
 ## Next valid stage
 
-Stage 11 — alert lifecycle (dedupe, hysteresis, cooldown). Do not start frontend screens. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
+Stage 12 — explanation provider (fallback, validation, cache, caps). Do not start frontend screens. Stage 13 owns SMTP delivery of existing `pending_delivery` notification rows. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
 
 ## Command log
 
@@ -349,3 +355,14 @@ Commands from `backend/` unless noted.
 - `uv run bandit -c pyproject.toml -r src` — exit 0.
 - `uv run pip-audit` — exit 0. `No known vulnerabilities found`.
 - `uv run pytest` — exit 0. **185 passed**, 2 warnings, 129.08s. Migration `0005_seed_seasonal_events` included.
+
+### Measured 2026-12-10 — Stage 11 (alert lifecycle)
+
+Commands from `backend/` unless noted.
+
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0.
+- `uv run mypy` — exit 0 (`126` source files).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0. No issues identified.
+- `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped (not on PyPI).
+- `uv run pytest` — exit 0. **198 passed**, 2 warnings, 71.83s. Migration `0006_alert_lifecycle` included (upgrade + downgrade with multi-escalation collapse).

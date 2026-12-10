@@ -1,6 +1,6 @@
 # API
 
-Backend routes through Stage 9 (seasonality, FX signals, causal risk engine). Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
+Backend routes through Stage 11 (alert lifecycle). Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
 
 Errors use `{ "error": { "code", "message", "details"?, "request_id" } }`. `details` is omitted when there is nothing useful to add. Responses do not include stack traces, SQL, password hashes, or session tokens.
 
@@ -298,9 +298,31 @@ Authenticated. Paginated historical snapshots for one product, newest first. Unk
 
 ### `POST /api/v1/products/{product_id}/risk/recalculate`
 
-Authenticated + CSRF. Runs assessment synchronously. Same `inputs_hash` reuses the existing snapshot (`reused_existing: true`). Response: `{snapshot, reused_existing}`.
+Authenticated + CSRF. Runs assessment synchronously. Same `inputs_hash` reuses the existing snapshot (`reused_existing: true`). Response: `{snapshot, reused_existing}`. Alert synchronization runs after a new snapshot and also when an existing snapshot is reused.
 
 Stock adjustments, sales commits, and order create/receipt/cancel also enqueue `risk.recalculate_product` (deduped). Enqueue failure does not fail those mutations.
+
+## Alerts
+
+Workspace-scoped alert lifecycle (Stage 11). Types: `stockout_risk`, `reorder_point_reached`. Statuses: `open`, `acknowledged`, `resolved`, `auto_resolved`. Numbers still come only from risk snapshots; alerts mirror lifecycle state.
+
+### `GET /api/v1/alerts`
+
+Authenticated. Paginated list (`page`, `page_size`). Optional filters: `status`, `product_id`, `alert_type`.
+
+### `GET /api/v1/alerts/{alert_id}`
+
+Authenticated. Single alert in the caller's workspace. Foreign id → `404`.
+
+### `POST /api/v1/alerts/{alert_id}/acknowledge`
+
+Authenticated + CSRF. Open → acknowledged. Records actor and timestamp. Wrong status → `409`. Foreign id → `404`.
+
+### `POST /api/v1/alerts/{alert_id}/resolve`
+
+Authenticated + CSRF. Open or acknowledged → resolved (manual). Records actor and timestamp. Wrong status → `409`. Foreign id → `404`.
+
+Notification rows may be created for `opened` / `escalated` with status `pending_delivery`. **Email is not sent in Stage 11** (SMTP is Stage 13).
 
 ## Jobs (infrastructure)
 

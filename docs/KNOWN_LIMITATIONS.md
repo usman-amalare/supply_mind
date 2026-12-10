@@ -1,6 +1,6 @@
 # Known limitations
 
-Honest gaps as of Stage 9 (`causal-1.0.0`).
+Honest gaps as of Stage 11 (alerts + `causal-1.0.0` risk).
 
 ## Product / data
 
@@ -23,7 +23,8 @@ Honest gaps as of Stage 9 (`causal-1.0.0`).
 - Intermittent demand is flagged, not modelled with Croston.
 - Causal edges are documented domain assumptions; Shapley shares are not proven unique causes.
 - `dowhy` / `pgmpy` are not used (D-026).
-- Alert lifecycle, explanations, email notifications, and backtest harness are later stages.
+- Alert email delivery is not operational; rows stay `pending_delivery` until Stage 13 SMTP.
+- Explanations and backtest harness are later stages.
 - Predictive accuracy claims require a measured backtest on stated data (Section 10.8); none claimed here.
 
 ## Platform

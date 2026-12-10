@@ -36,7 +36,9 @@ A user with no membership, or with more than one, is denied. Settings for the ca
 
 Catalog vendors, products, and product–vendor links are isolated in Stage 3. Stock adjustments and product stock summaries are isolated in Stage 4. Onboarding status and advance are isolated to the session workspace (D-020). Sales imports and product sales reads are isolated in Stage 5 (D-021). Foreign ids return `404`. List endpoints never mix workspaces. Soft archive keeps rows; archived SKUs stay reserved by the case-insensitive unique index. Adjustments on archived products are refused with the same `404`.
 
-Section 9 also requires an isolation test for every later resource type. Orders and risk snapshots are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`). FX routes are authenticated (`test_fx_routes_require_auth`); `fx_rates` is a global table without `workspace_id` (D-006), so observations are not tenant-scoped. Remaining: alerts, explanations, usage, and notifications. `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
+Section 9 also requires an isolation test for every later resource type. Orders, risk snapshots, and alerts are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`, `test_alerts_are_isolated`). FX routes are authenticated (`test_fx_routes_require_auth`); `fx_rates` is a global table without `workspace_id` (D-006), so observations are not tenant-scoped. Remaining: explanations, usage, and notification-delivery APIs (notification rows are workspace-scoped via alerts; SMTP is Stage 13). `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
+
+Alert acknowledge/resolve mutations require CSRF. Cross-workspace alert ids return `404`.
 
 ## External FX data
 

@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** the boundaries below are the locked design from master-prompt Sections 5–7. The backend platform through Stage 8 (baseline risk engine) is implemented. Everything else in this document is **Proposed** unless a section says **Implemented**.
+**Status:** the boundaries below are the locked design from master-prompt Sections 5–7. The backend platform through Stage 11 (alert lifecycle) is implemented. Everything else in this document is **Proposed** unless a section says **Implemented**.
 
 ## System
 
@@ -24,20 +24,21 @@ FastAPI  /api/v1          Implemented: process, config, probes, error envelope,
     |                               onboarding and company profile,
     |                               sales CSV import,
     |                               orders, receipts, delivery performance,
-    |                               baseline risk snapshots and recalculation
-    |                     Proposed: signals, alerts,
-    |                               explanations, notifications
+    |                               causal risk snapshots and recalculation,
+    |                               seasonality/FX signals, alert lifecycle
+    |                     Proposed: explanations, SMTP notification delivery
     v
 PostgreSQL 16             Implemented: schema, append-only triggers,
-    |                               Stage 4–7 ledger/order/job migrations
+    |                               Stage 4–7 ledger/order/job migrations,
+    |                               Stage 9 seasonality seed, Stage 11 alert columns
     ^
-Worker (Implemented) -----+---- OpenAI (unverified) and FX source (unverified)
+Worker (Implemented) -----+---- OpenAI (unverified); FX CBN optional; SMTP (Stage 13)
     jobs FOR UPDATE SKIP LOCKED
 ```
 
 Tenancy is enforced in the application: a `TenantContext`, repositories that require it, composite foreign keys `(workspace_id, parent_id)`, and tests that try cross-workspace references. PostgreSQL row-level security is a future option and is not built.
 
-The workspace id used for authorisation comes from the server session, not from a body or URL field. That path is **Implemented** for the current user, workspace settings, onboarding, vendors, products, product–vendor links, stock adjustments, stock summary, sales imports, orders, receipts, vendor delivery performance, and risk snapshots. Resource ids for later tenant data will be loaded through tenant-scoped repositories so another workspace's id is a 404. The schema rules that make cross-workspace foreign keys fail are **Implemented** and covered by database tests. PostgreSQL row-level security is still not enabled.
+The workspace id used for authorisation comes from the server session, not from a body or URL field. That path is **Implemented** for the current user, workspace settings, onboarding, vendors, products, product–vendor links, stock adjustments, stock summary, sales imports, orders, receipts, vendor delivery performance, risk snapshots, FX status/manual/refresh, and alerts. Resource ids for later tenant data will be loaded through tenant-scoped repositories so another workspace's id is a 404. The schema rules that make cross-workspace foreign keys fail are **Implemented** and covered by database tests. PostgreSQL row-level security is still not enabled.
 
 ## Backend layout
 
@@ -49,7 +50,7 @@ The workspace id used for authorisation comes from the server session, not from 
 - `db/` — engine, session, metadata, model registry
 - `core/` — password hashing, token hashing, CSRF compare, IP HMAC, tenancy type, errors, JSON logs, in-process rate limiter, pagination, ids
 - `modules/*/models.py` — Section 8 tables
-- `migrations/` — `0001_initial_schema`, `0002_stock_ledger_baseline`, `0003_order_line_constraints`, `0004_jobs_worker_columns`
+- `migrations/` — `0001`–`0006` (jobs, seasonality seed, alert `triggering_band` / notification `event_key`)
 - `modules/identity/` and `modules/workspaces/` — registration, sessions, CSRF, current workspace, notification prefs
 - `modules/catalog/` — vendors, products, primary/backup links, soft archive; create initializes opening stock via inventory
 - `modules/inventory/` — append-only stock adjustments, product stock summary, `FOR UPDATE` balance updates
@@ -58,11 +59,14 @@ The workspace id used for authorisation comes from the server session, not from 
 - `modules/sales/` — CSV upload/preview staging, commit to sales_daily/coverage, optional stock deduction
 - `modules/orders/` — vendor orders, partial/full receipts, cancel, delivery-performance observations
 - `modules/jobs/` — enqueue/claim/retry, allowlisted handlers, worker loop; `python -m supplymind.worker`
-- `modules/risk/` — baseline demand/arrival/probability engine, snapshots, recalculation API and jobs
-- `modules/audit/repository.py` — append-only auth, settings, catalog, stock, onboarding, import, and order events
-- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity, catalog, inventory, onboarding, sales, orders, jobs, and risk tests
+- `modules/risk/` — causal demand/arrival/probability engine, snapshots, recalculation API and jobs
+- `modules/signals/` — seasonality dataset + FX providers (manual / CBN NFEM)
+- `modules/alerts/` — lifecycle sync from risk, acknowledge/resolve API, hysteresis and escalation
+- `modules/notifications/` — pending_delivery records only (SMTP deferred to Stage 13)
+- `modules/audit/repository.py` — append-only auth, settings, catalog, stock, onboarding, import, order, and alert events
+- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity through alerts isolation
 
-**Not started:** signals, alerts, explanations, notifications, and the isolation suite for those future resources.
+**Not started:** explanations, SMTP delivery, frontend screens, and isolation for explanation/usage APIs.
 
 Routers validate and authorise. Services hold business rules and take a `Clock`. Workspace repositories are the code that reads tenant rows, and they require `TenantContext`. Account tables are not tenant tables (D-017). Business code does not call `datetime.now()`.
 
