@@ -1,0 +1,415 @@
+{
+  "dataset_version": "nigeria_seasonal_events_v1",
+  "region_default": "NG",
+  "update_procedure": "Add dated occurrences for future years only from cited sources. Lunar events (Ramadan, Eid) must be confirmed after federal or Sultanate announcement; until then set needs_verification=true. Prefer Nigeria High Commission calendars, federal gazette notices, timeanddate.com (labelled tentative), and state education calendars for school resumption. Never invent dates. Re-seed via migration or scripts/seed_seasonal_events.py after editing this file.",
+  "sources": [
+    {
+      "id": "ng-hc-ottawa-2026",
+      "url": "https://nigeriahcottawa.ca/public-holidays/",
+      "retrieved_on": "2026-12-10",
+      "notes": "Nigeria High Commission (Ottawa) published 2026 public holiday list."
+    },
+    {
+      "id": "timeanddate-ng-2027",
+      "url": "https://www.timeanddate.com/holidays/nigeria/2027",
+      "retrieved_on": "2026-12-10",
+      "notes": "Third-party calendar; lunar dates marked tentative."
+    },
+    {
+      "id": "timeanddate-ng-2028",
+      "url": "https://www.timeanddate.com/holidays/nigeria/2028",
+      "retrieved_on": "2026-12-10",
+      "notes": "Third-party calendar; lunar dates marked tentative."
+    },
+    {
+      "id": "timeanddate-ramadan",
+      "url": "https://www.timeanddate.com/holidays/nigeria/ramadan-begins",
+      "retrieved_on": "2026-12-10",
+      "notes": "Ramadan start observances for Nigeria."
+    },
+    {
+      "id": "premiumtimes-ramadan-2026",
+      "url": "https://www.premiumtimesng.com/news/top-news/857391-ramadan-starts-in-nigeria-on-wednesday-sultanate-council.html",
+      "retrieved_on": "2026-12-10",
+      "notes": "Sultanate Council declared Ramadan 1447AH start 18 Feb 2026."
+    },
+    {
+      "id": "lagos-academic-2026-2027",
+      "url": "https://www.headteacher.ng/wp-content/uploads/2026/08/APPROVED-2026_2027-HARMONISED-ACADEMIC-CALENDAR-AS-RELEASED-1.pdf",
+      "retrieved_on": "2026-12-10",
+      "notes": "Lagos State Ministry of Basic & Secondary Education harmonised calendar 2026/2027."
+    }
+  ],
+  "events": [
+    {
+      "code": "new_year",
+      "name": "New Year's Day",
+      "region": "NG",
+      "starts_on": "2026-01-01",
+      "ends_on": "2026-01-01",
+      "needs_verification": false,
+      "source_note": "Nigeria High Commission Ottawa public holidays 2026 (retrieved 2026-12-10).",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "new_year",
+      "name": "New Year's Day",
+      "region": "NG",
+      "starts_on": "2027-01-01",
+      "ends_on": "2027-01-01",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; also listed on timeanddate.com/holidays/nigeria/2027 (retrieved 2026-12-10).",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "new_year",
+      "name": "New Year's Day",
+      "region": "NG",
+      "starts_on": "2028-01-01",
+      "ends_on": "2028-01-01",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; also listed on timeanddate.com/holidays/nigeria/2028 (retrieved 2026-12-10).",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "ramadan",
+      "name": "Ramadan",
+      "region": "NG",
+      "starts_on": "2026-02-18",
+      "ends_on": "2026-03-19",
+      "needs_verification": false,
+      "source_note": "Start: Sultanate Council via Premium Times 2026-02-17 (18 Feb 2026). End: day before Eid el-Fitr on High Commission Ottawa 2026 list (20 Mar 2026).",
+      "rule_note": "Lunar; ends the day before Eid al-Fitr."
+    },
+    {
+      "code": "ramadan",
+      "name": "Ramadan",
+      "region": "NG",
+      "starts_on": "2027-02-08",
+      "ends_on": "2027-03-09",
+      "needs_verification": true,
+      "source_note": "Tentative start from timeanddate.com Ramadan Start Nigeria; end day before tentative Eid El-Fitr 10 Mar 2027 (timeanddate.com/holidays/nigeria/2027). Await federal/Sultanate confirmation.",
+      "rule_note": "Lunar; tentative until moonsighting confirmation."
+    },
+    {
+      "code": "ramadan",
+      "name": "Ramadan",
+      "region": "NG",
+      "starts_on": "2028-01-28",
+      "ends_on": "2028-02-26",
+      "needs_verification": true,
+      "source_note": "Tentative start from timeanddate.com Ramadan Start Nigeria; end day before tentative Eid El-Fitr 27 Feb 2028 (timeanddate.com/holidays/nigeria/2028). Await confirmation.",
+      "rule_note": "Lunar; tentative until moonsighting confirmation."
+    },
+    {
+      "code": "eid_fitr",
+      "name": "Eid al-Fitr",
+      "region": "NG",
+      "starts_on": "2026-03-20",
+      "ends_on": "2026-03-21",
+      "needs_verification": false,
+      "source_note": "Nigeria High Commission Ottawa public holidays 2026 (Eid el fitr 20–21 Mar).",
+      "rule_note": "Lunar; federal holiday window."
+    },
+    {
+      "code": "eid_fitr",
+      "name": "Eid al-Fitr",
+      "region": "NG",
+      "starts_on": "2027-03-10",
+      "ends_on": "2027-03-11",
+      "needs_verification": true,
+      "source_note": "Tentative dates from timeanddate.com/holidays/nigeria/2027 (retrieved 2026-12-10).",
+      "rule_note": "Lunar; tentative."
+    },
+    {
+      "code": "eid_fitr",
+      "name": "Eid al-Fitr",
+      "region": "NG",
+      "starts_on": "2028-02-27",
+      "ends_on": "2028-02-28",
+      "needs_verification": true,
+      "source_note": "Tentative dates from timeanddate.com/holidays/nigeria/2028 (retrieved 2026-12-10).",
+      "rule_note": "Lunar; tentative."
+    },
+    {
+      "code": "easter",
+      "name": "Easter (Good Friday–Easter Monday)",
+      "region": "NG",
+      "starts_on": "2026-04-03",
+      "ends_on": "2026-04-06",
+      "needs_verification": false,
+      "source_note": "Good Friday 3 Apr and Easter Monday 6 Apr 2026 — Nigeria High Commission Ottawa.",
+      "rule_note": "Western ecclesiastical Easter."
+    },
+    {
+      "code": "easter",
+      "name": "Easter (Good Friday–Easter Monday)",
+      "region": "NG",
+      "starts_on": "2027-03-26",
+      "ends_on": "2027-03-29",
+      "needs_verification": false,
+      "source_note": "Good Friday 26 Mar and Easter Monday 29 Mar 2027 — timeanddate.com/holidays/nigeria/2027 (computable ecclesiastical dates).",
+      "rule_note": "Western ecclesiastical Easter."
+    },
+    {
+      "code": "easter",
+      "name": "Easter (Good Friday–Easter Monday)",
+      "region": "NG",
+      "starts_on": "2028-04-14",
+      "ends_on": "2028-04-17",
+      "needs_verification": false,
+      "source_note": "Good Friday 14 Apr and Easter Monday 17 Apr 2028 — timeanddate.com/holidays/nigeria/2028 (computable ecclesiastical dates).",
+      "rule_note": "Western ecclesiastical Easter."
+    },
+    {
+      "code": "workers_day",
+      "name": "Workers' Day",
+      "region": "NG",
+      "starts_on": "2026-05-01",
+      "ends_on": "2026-05-01",
+      "needs_verification": false,
+      "source_note": "Nigeria High Commission Ottawa public holidays 2026.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "workers_day",
+      "name": "Workers' Day",
+      "region": "NG",
+      "starts_on": "2027-05-01",
+      "ends_on": "2027-05-01",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2027.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "workers_day",
+      "name": "Workers' Day",
+      "region": "NG",
+      "starts_on": "2028-05-01",
+      "ends_on": "2028-05-01",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2028.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "eid_adha",
+      "name": "Eid al-Adha",
+      "region": "NG",
+      "starts_on": "2026-05-27",
+      "ends_on": "2026-05-28",
+      "needs_verification": false,
+      "source_note": "Nigeria High Commission Ottawa public holidays 2026 (Eid UI-Adha 27–28 May).",
+      "rule_note": "Lunar; federal holiday window."
+    },
+    {
+      "code": "eid_adha",
+      "name": "Eid al-Adha",
+      "region": "NG",
+      "starts_on": "2027-05-17",
+      "ends_on": "2027-05-18",
+      "needs_verification": true,
+      "source_note": "Tentative Id el Kabir dates from timeanddate.com/holidays/nigeria/2027.",
+      "rule_note": "Lunar; tentative."
+    },
+    {
+      "code": "eid_adha",
+      "name": "Eid al-Adha",
+      "region": "NG",
+      "starts_on": "2028-05-06",
+      "ends_on": "2028-05-07",
+      "needs_verification": true,
+      "source_note": "Tentative Id el Kabir dates from timeanddate.com/holidays/nigeria/2028.",
+      "rule_note": "Lunar; tentative."
+    },
+    {
+      "code": "democracy_day",
+      "name": "Democracy Day",
+      "region": "NG",
+      "starts_on": "2026-06-12",
+      "ends_on": "2026-06-12",
+      "needs_verification": false,
+      "source_note": "Nigeria High Commission Ottawa public holidays 2026.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "democracy_day",
+      "name": "Democracy Day",
+      "region": "NG",
+      "starts_on": "2027-06-12",
+      "ends_on": "2027-06-12",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2027.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "democracy_day",
+      "name": "Democracy Day",
+      "region": "NG",
+      "starts_on": "2028-06-12",
+      "ends_on": "2028-06-12",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2028.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "independence_day",
+      "name": "Independence Day",
+      "region": "NG",
+      "starts_on": "2026-10-01",
+      "ends_on": "2026-10-01",
+      "needs_verification": false,
+      "source_note": "Nigeria High Commission Ottawa public holidays 2026.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "independence_day",
+      "name": "Independence Day",
+      "region": "NG",
+      "starts_on": "2027-10-01",
+      "ends_on": "2027-10-01",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2027.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "independence_day",
+      "name": "Independence Day",
+      "region": "NG",
+      "starts_on": "2028-10-01",
+      "ends_on": "2028-10-01",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2028.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "christmas_new_year",
+      "name": "Christmas and New Year commercial period",
+      "region": "NG",
+      "starts_on": "2025-12-15",
+      "ends_on": "2026-01-07",
+      "needs_verification": false,
+      "source_note": "Commercial window anchored on Christmas/Boxing Day (High Commission Ottawa 2026 list: 25–26 Dec) and New Year's Day. Window bounds are ASSUMED commercial framing around fixed holidays, not a separate gazette.",
+      "rule_note": "Multi-day retail period spanning year boundary; holiday anchors are verified fixed dates."
+    },
+    {
+      "code": "christmas_new_year",
+      "name": "Christmas and New Year commercial period",
+      "region": "NG",
+      "starts_on": "2026-12-15",
+      "ends_on": "2027-01-07",
+      "needs_verification": false,
+      "source_note": "Commercial window around Christmas/Boxing Day 2026 (High Commission Ottawa) and New Year 2027. Window bounds ASSUMED around verified holiday anchors.",
+      "rule_note": "Multi-day retail period spanning year boundary."
+    },
+    {
+      "code": "christmas_new_year",
+      "name": "Christmas and New Year commercial period",
+      "region": "NG",
+      "starts_on": "2027-12-15",
+      "ends_on": "2028-01-07",
+      "needs_verification": false,
+      "source_note": "Commercial window around Christmas/Boxing Day 2027 and New Year 2028 (timeanddate.com). Window bounds ASSUMED around verified holiday anchors.",
+      "rule_note": "Multi-day retail period spanning year boundary."
+    },
+    {
+      "code": "christmas",
+      "name": "Christmas Day",
+      "region": "NG",
+      "starts_on": "2026-12-25",
+      "ends_on": "2026-12-25",
+      "needs_verification": false,
+      "source_note": "Nigeria High Commission Ottawa public holidays 2026.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "boxing_day",
+      "name": "Boxing Day",
+      "region": "NG",
+      "starts_on": "2026-12-26",
+      "ends_on": "2026-12-26",
+      "needs_verification": false,
+      "source_note": "Nigeria High Commission Ottawa public holidays 2026.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "christmas",
+      "name": "Christmas Day",
+      "region": "NG",
+      "starts_on": "2027-12-25",
+      "ends_on": "2027-12-25",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2027.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "boxing_day",
+      "name": "Boxing Day",
+      "region": "NG",
+      "starts_on": "2027-12-26",
+      "ends_on": "2027-12-26",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2027.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "christmas",
+      "name": "Christmas Day",
+      "region": "NG",
+      "starts_on": "2028-12-25",
+      "ends_on": "2028-12-25",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2028.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "boxing_day",
+      "name": "Boxing Day",
+      "region": "NG",
+      "starts_on": "2028-12-26",
+      "ends_on": "2028-12-26",
+      "needs_verification": false,
+      "source_note": "Fixed civil holiday; timeanddate.com/holidays/nigeria/2028.",
+      "rule_note": "Fixed civil holiday."
+    },
+    {
+      "code": "school_resumption",
+      "name": "Lagos school first-term resumption",
+      "region": "NG-LA",
+      "starts_on": "2026-09-14",
+      "ends_on": "2026-09-20",
+      "needs_verification": false,
+      "source_note": "Lagos State 2026/2027 Approved Harmonised Academic Calendar: first-term resumption Monday 14 September 2026. Window is the first school week (ASSUMED commercial framing).",
+      "rule_note": "State academic calendar; region NG-LA."
+    },
+    {
+      "code": "school_resumption",
+      "name": "Lagos school second-term resumption",
+      "region": "NG-LA",
+      "starts_on": "2027-01-11",
+      "ends_on": "2027-01-17",
+      "needs_verification": false,
+      "source_note": "Lagos State 2026/2027 Approved Harmonised Academic Calendar: second-term resumption Monday 11 January 2027. Window is the first school week (ASSUMED commercial framing).",
+      "rule_note": "State academic calendar; region NG-LA."
+    },
+    {
+      "code": "school_resumption",
+      "name": "Lagos school third-term resumption",
+      "region": "NG-LA",
+      "starts_on": "2027-05-03",
+      "ends_on": "2027-05-09",
+      "needs_verification": false,
+      "source_note": "Lagos State 2026/2027 Approved Harmonised Academic Calendar: third-term resumption Monday 3 May 2027. Window is the first school week (ASSUMED commercial framing).",
+      "rule_note": "State academic calendar; region NG-LA."
+    },
+    {
+      "code": "school_resumption",
+      "name": "National school resumption (unverified)",
+      "region": "NG",
+      "starts_on": "2028-09-11",
+      "ends_on": "2028-09-17",
+      "needs_verification": true,
+      "source_note": "No federal 2028/2029 academic calendar cited at seed time. Placeholder occurrence marked needs_verification; do not treat as authoritative until a state or federal source is attached.",
+      "rule_note": "Placeholder for update procedure; needs_verification=true."
+    }
+  ]
+}

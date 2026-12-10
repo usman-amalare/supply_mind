@@ -1,0 +1,33 @@
+# Known limitations
+
+Honest gaps as of Stage 9 (`causal-1.0.0`).
+
+## Product / data
+
+- Lunar dates for Eid/Ramadan in **2027–2028** are marked `needs_verification` (timeanddate tentative) until federal or Sultanate confirmation.
+- National 2028 school-resumption placeholder is `needs_verification` with no cited federal calendar.
+- Christmas/New Year commercial windows use ASSUMED bounds around verified holiday anchors.
+- Seasonality uplift needs covered prior occurrences; otherwise `m=1` and tier `insufficient`.
+- No default FX β; without owner-configured β or passing data/placebo tests, FX does not contribute.
+
+## FX
+
+- Default `FX_PROVIDER=manual`. Automatic updates require opt-in to `cbn_nfem`.
+- CBN publishes business days only; weekends/holidays reuse the last observation and may look stale by wall clock until the next business day.
+- Mid-market providers (e.g. ExchangeRate-API) were evaluated live but are not mixed into the official NFEM series.
+- The brief’s “Naira rate updates without manual work” criterion remains unmet while the default provider is manual.
+
+## Risk model
+
+- Independent daily demand and normal approximation are assumptions, not calibrated frequencies.
+- Intermittent demand is flagged, not modelled with Croston.
+- Causal edges are documented domain assumptions; Shapley shares are not proven unique causes.
+- `dowhy` / `pgmpy` are not used (D-026).
+- Alert lifecycle, explanations, email notifications, and backtest harness are later stages.
+- Predictive accuracy claims require a measured backtest on stated data (Section 10.8); none claimed here.
+
+## Platform
+
+- Auth rate limits are in-process only.
+- Sections 14–16 / Appendix A of the master prompt are missing (D-001).
+- Frontend is not started.

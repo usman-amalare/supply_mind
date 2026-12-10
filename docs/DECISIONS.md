@@ -29,7 +29,7 @@ Section 10.4 already says the reference oracle uses the same stock-out formula c
 |---|---|---|---|
 | Onboarding order | Company, products, vendors, risk factors | Company, vendors, products, optional sales history, risk factors, finish | Follow master prompt Section 4.3. Products and vendors both stay in scope. The product form may create a vendor inline. |
 | Causal libraries | Names pgmpy/dowhy | networkx plus structural equations; adopt dowhy or pgmpy only after a later evaluation shows verified value | Follow the master prompt. Neither library is installed. |
-| Naira rate | "Free, reliable public APIs" and unattended updates as acceptance criteria | Verify at least two live candidates in the signals stage; otherwise ship manual entry and mark auto-update blocked | No provider is selected. `FX_PROVIDER=manual` is the only allowed value. The brief's unattended-update acceptance criterion is **unmet**. |
+| Naira rate | "Free, reliable public APIs" and unattended updates as acceptance criteria | Verify at least two live candidates in the signals stage; otherwise ship manual entry and mark auto-update blocked | Two candidates verified live (D-026). Default remains `manual`; `cbn_nfem` is optional. The brief's unattended-update acceptance criterion stays **unmet** on the default. |
 | Pilot | 3–5 businesses for 4 weeks | Do not fabricate pilot results | Not an engineering stage. **Blocked** on a real pilot. |
 | Build order vs UI | Early foundation includes screens | This repository's instruction is backend first | API contracts and tests come before frontend screens. |
 | Purchasing | Suggestions now; automatic purchasing is out of v1 | No code path may purchase or send a purchase order | Aligned. Not built. |
@@ -141,7 +141,7 @@ These names are **Assumed** and documented in `.env.example`: `APP_SECRET`, `LOG
 
 `OPENAI_TIMEOUT_S` defaults to 30 seconds (**Assumed**). Model id and both prices default to unset. `AI_SEND_PRODUCT_NAMES` defaults to false, which is specified.
 
-CSV limits default to 5 MB and 50,000 rows, which are specified. FX staleness defaults to 48 hours and refresh to 6 hours, which are specified. `FX_PROVIDER` accepts only `manual`.
+CSV limits default to 5 MB and 50,000 rows, which are specified. FX staleness defaults to 48 hours and refresh to 6 hours, which are specified. `FX_PROVIDER` accepts `manual` (default) or `cbn_nfem` (D-026).
 
 SMTP is not required for process startup. Email is not implemented. Missing SMTP must surface as an explicit notification failure later, not as a pretended send.
 
@@ -338,3 +338,21 @@ Stage 8 implements master-prompt Section 10 layers 1–2 (deterministic + statis
 **API:** `GET /risk-snapshots`, `GET|POST /products/{id}/risk[/history|/recalculate]`. No business enqueue of arbitrary jobs.
 
 **Interpretation:** `stockout_probability` is a model-based estimate under independent daily demand and a normal approximation—not a calibrated real-world frequency. UI guidance (percentage only when confidence ≥ medium) is documented for later frontend work.
+
+**Superseded in part by D-026** for engine version, seasonality/FX, and Shapley contributions. Stage 8 formulas for demand/probability remain.
+
+## D-026 — Stage 9 seasonality, FX, and causal Shapley (`causal-1.0.0`)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+The Stage 9 execution brief combines plan Stages 9 and 10 (signals + causal). Engine version becomes `causal-1.0.0`; DAG `causal-dag-v1`.
+
+**Seasonality:** Versioned dataset `nigeria_seasonal_events_v1.json` (seeded by migration `0005`). `events_overlapping(start, end)` is inclusive on both ends. Demand uplift comes only from product history with shrinkage `n/(n+k)`, `k=2`. Calendar never invents multipliers. Unverified lunar/school rows are flagged `needs_verification`.
+
+**FX evaluation (live, 2026-12-10):** CBN NFEM API and ExchangeRate-API open endpoint both returned HTTP 200. CBN NFEM is preferred (`official_nfem`). ExchangeRate-API mid-market rates are documented but not mixed into the CBN series. See `docs/FX_PROVIDER_EVALUATION.md`. `FX_PROVIDER` may be `manual` (default) or `cbn_nfem`. `httpx` is a runtime dependency for the CBN adapter. Manual entry API: `POST /api/v1/fx/manual`. Refresh job: `fx.refresh`.
+
+**Causal:** Exact Shapley over enabled quantifiable factors. Vendor empirical lateness applies only when `vendor_reliability` is enabled and `n≥5` (disabling forces on-time). FX delay only for `imports_goods` with fresh FX and configured/estimated β. No default β.
+
+**Libraries:** `dowhy` and `pgmpy` were evaluated and **not** added. Exact enumeration for n≤3 and a deterministic shuffled-FX placebo meet Section 11 without a measured gain from those packages.
+
+**Settings API:** `GET|PATCH /workspace/settings` now includes optional `fx_delay_beta` and `fx_rate_type` (owner assumption / preferred type).

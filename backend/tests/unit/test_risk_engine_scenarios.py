@@ -51,6 +51,7 @@ def _inputs(
     open_orders: tuple[OpenOrderObservation, ...] = (),
     reorder: str = "0",
     last_adj: datetime | None = NOW,
+    enabled_risk_factors: tuple[str, ...] = (),
 ) -> RiskInputs:
     return RiskInputs(
         product_id=PRODUCT,
@@ -66,6 +67,7 @@ def _inputs(
         open_orders=open_orders,
         last_stock_adjustment_at=last_adj,
         alert_thresholds=THRESHOLDS,
+        enabled_risk_factors=enabled_risk_factors,
         seasonality_multiplier=1.0,
     )
 
@@ -234,11 +236,43 @@ def test_vendor_empirical_lead_when_sufficient() -> None:
         for i in range(5)
     )
     result = assess(
-        _inputs(stock="40", sales=sales, coverage=_coverage(56), lead=99, delivered=delivered),
+        _inputs(
+            stock="40",
+            sales=sales,
+            coverage=_coverage(56),
+            lead=99,
+            delivered=delivered,
+            enabled_risk_factors=("vendor_reliability",),
+        ),
         now=NOW,
     )
     assert result.evidence["arrival"]["lead_source"] == "empirical"
     assert result.expected_arrival_days == pytest.approx(10.0)
+
+
+def test_vendor_reliability_disabled_forces_typical_even_with_history() -> None:
+    sales = _flat_sales(2, 56)
+    delivered = tuple(
+        DeliveredOrderObservation(
+            order_date=AS_OF - timedelta(days=30 + i),
+            expected_date=AS_OF - timedelta(days=23 + i),
+            actual_delivery_date=AS_OF - timedelta(days=20 + i),
+        )
+        for i in range(5)
+    )
+    result = assess(
+        _inputs(
+            stock="40",
+            sales=sales,
+            coverage=_coverage(56),
+            lead=9,
+            delivered=delivered,
+            enabled_risk_factors=(),
+        ),
+        now=NOW,
+    )
+    assert result.evidence["arrival"]["lead_source"] == "typical_lead_time_days"
+    assert result.expected_arrival_days == pytest.approx(9.0)
 
 
 def test_open_order_uses_expected_date() -> None:

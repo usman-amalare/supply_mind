@@ -1,15 +1,16 @@
-"""Assemble a baseline risk assessment from RiskInputs."""
+"""Assemble a risk assessment from RiskInputs (baseline + causal Shapley)."""
 
 from __future__ import annotations
 
 from datetime import datetime
 
 from supplymind.modules.risk.arrival import arrival_distribution
+from supplymind.modules.risk.causal import exact_shapley, resolve_causal_context, risk_for_subset
 from supplymind.modules.risk.confidence import confidence_components
-from supplymind.modules.risk.constants import ENGINE_VERSION, MIN_DEMAND_DAYS
+from supplymind.modules.risk.constants import DAG_VERSION, ENGINE_VERSION, MIN_DEMAND_DAYS
 from supplymind.modules.risk.demand import estimate_demand
 from supplymind.modules.risk.hashing import inputs_hash
-from supplymind.modules.risk.probability import risk_band_for, stockout_probability
+from supplymind.modules.risk.probability import risk_band_for
 from supplymind.modules.risk.types import AssessmentResult, RiskInputs
 
 
@@ -32,15 +33,31 @@ def assess(inputs: RiskInputs, *, now: datetime) -> AssessmentResult:
         now=now,
     )
 
+    ctx = resolve_causal_context(inputs)
+    m = ctx.seasonality_multiplier_actual
+
     evidence: dict[str, object] = {
         "demand_status": demand.status,
         "covered_days": demand.covered_days,
         "zero_fraction": demand.zero_fraction,
         "lookback_applied": True,
-        "seasonality_multiplier": inputs.seasonality_multiplier,
+        "seasonality_multiplier": m,
+        "dag_version": DAG_VERSION,
+        "enabled_risk_factors": list(inputs.enabled_risk_factors),
         "primary_vendor_id": (
             None if inputs.primary_vendor_id is None else str(inputs.primary_vendor_id)
         ),
+        "factor_states": {
+            factor.factor_id: {
+                "enabled": factor.enabled,
+                "quantifiable": factor.quantifiable,
+                "evidence_tier": factor.evidence_tier,
+                "value": factor.value,
+                "reason": factor.reason,
+                "details": factor.details,
+            }
+            for factor in ctx.factors
+        },
     }
 
     reorder_hit = inputs.stock <= inputs.reorder_threshold
@@ -48,19 +65,19 @@ def assess(inputs: RiskInputs, *, now: datetime) -> AssessmentResult:
         flags.append("reorder_point_reached")
 
     contributions: dict[str, object] = {
-        "method": "baseline_v1_no_shapley",
+        "method": "exact_shapley",
+        "dag_version": DAG_VERSION,
         "stock_position": None,
         "vendor_reliability": None,
         "seasonality": None,
         "fx_rate": None,
-        "note": "Causal Shapley contributions are Stage 10; vendor history only shapes A.",
     }
 
     if inputs.primary_vendor_id is None:
         flags.append("missing_primary_vendor")
         evidence["arrival"] = {"error": "missing_primary_vendor"}
         provisional_cover = (
-            _days_of_cover(float(inputs.stock), demand.mean * inputs.seasonality_multiplier)
+            _days_of_cover(float(inputs.stock), demand.mean * m)
             if demand.covered_days and demand.mean > 0
             else None
         )
@@ -90,12 +107,22 @@ def assess(inputs: RiskInputs, *, now: datetime) -> AssessmentResult:
             reorder_point_reached=reorder_hit,
         )
 
+    active = {factor.factor_id for factor in ctx.factors if factor.enabled and factor.quantifiable}
+    # Full-model arrival for evidence / expected arrival display.
+    use_empirical = "vendor_reliability" in active and ctx.vendor_delay_mode == "empirical"
     arrival, arrival_meta = arrival_distribution(
         as_of=inputs.as_of,
         open_orders=inputs.open_orders,
         delivered_orders=inputs.delivered_orders,
         typical_lead_time_days=inputs.typical_lead_time_days,
+        force_on_time=not use_empirical,
     )
+    if arrival is not None and "fx_rate" in active and ctx.fx_delay_days:
+        from supplymind.modules.risk.arrival import shift_pmf
+
+        arrival = shift_pmf(arrival, int(round(ctx.fx_delay_days)))
+        arrival_meta = dict(arrival_meta)
+        arrival_meta["fx_delay_days"] = ctx.fx_delay_days
     evidence["arrival"] = arrival_meta
     if arrival is None:
         flags.append("missing_lead_time")
@@ -125,7 +152,7 @@ def assess(inputs: RiskInputs, *, now: datetime) -> AssessmentResult:
             reorder_point_reached=reorder_hit,
         )
 
-    d_m = demand.mean * inputs.seasonality_multiplier
+    d_m = demand.mean * m
     days_cover = _days_of_cover(float(inputs.stock), d_m) if demand.covered_days else None
     expected_a = arrival.expectation()
     shortfall = None
@@ -171,15 +198,23 @@ def assess(inputs: RiskInputs, *, now: datetime) -> AssessmentResult:
         days_cover = None
         shortfall = None
     else:
-        probability = stockout_probability(
+        probability = risk_for_subset(
+            inputs,
+            ctx,
+            active,
+            demand_mean=demand.mean,
+            demand_std=demand.std,
             stock=float(inputs.stock),
-            demand_mean=d_m,
-            demand_std=demand.std * inputs.seasonality_multiplier,
-            arrival=arrival,
         )
         band = risk_band_for(probability, inputs.alert_thresholds)
 
-    contributions["stock_position"] = probability
+    contributions = exact_shapley(
+        inputs,
+        ctx,
+        demand_mean=demand.mean,
+        demand_std=demand.std,
+        stock=float(inputs.stock),
+    )
 
     if demand.intermittent:
         flags.append("intermittent_demand")
@@ -189,6 +224,9 @@ def assess(inputs: RiskInputs, *, now: datetime) -> AssessmentResult:
             flags.append("stale_sales_coverage")
         elif lag > 7:
             flags.append("aging_sales_coverage")
+    for factor in ctx.factors:
+        if factor.enabled and not factor.quantifiable and factor.reason:
+            flags.append(f"factor_excluded:{factor.factor_id}:{factor.reason}")
 
     return AssessmentResult(
         engine_version=ENGINE_VERSION,

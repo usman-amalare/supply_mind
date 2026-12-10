@@ -36,7 +36,11 @@ A user with no membership, or with more than one, is denied. Settings for the ca
 
 Catalog vendors, products, and product–vendor links are isolated in Stage 3. Stock adjustments and product stock summaries are isolated in Stage 4. Onboarding status and advance are isolated to the session workspace (D-020). Sales imports and product sales reads are isolated in Stage 5 (D-021). Foreign ids return `404`. List endpoints never mix workspaces. Soft archive keeps rows; archived SKUs stay reserved by the case-insensitive unique index. Adjustments on archived products are refused with the same `404`.
 
-Section 9 also requires an isolation test for every later resource type. Orders and risk snapshots are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`). Remaining: alerts, explanations, usage, and notifications. `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
+Section 9 also requires an isolation test for every later resource type. Orders and risk snapshots are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`). FX routes are authenticated (`test_fx_routes_require_auth`); `fx_rates` is a global table without `workspace_id` (D-006), so observations are not tenant-scoped. Remaining: alerts, explanations, usage, and notifications. `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
+
+## External FX data
+
+When `FX_PROVIDER=cbn_nfem`, the worker/API calls the public CBN NFEM JSON feed with a fixed User-Agent and timeout (`FX_HTTP_TIMEOUT_S`). No API key is stored. Responses are validated before persistence. Failures keep the last good observation and mark stale. Manual entry stores an owner-supplied rate with provenance (`source=manual`). Rate series must not mix `rate_type` values.
 
 ## Password reset and email
 

@@ -34,6 +34,26 @@ class OpenOrderObservation:
 
 
 @dataclass(frozen=True, slots=True)
+class FxDepreciationSnapshot:
+    delta_30: float
+    rate_type: str
+    stale: bool
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FxDelayInput:
+    """Precomputed FX→delay contribution for the primary vendor (may be excluded)."""
+
+    delta_fx_days: float
+    beta: float | None
+    beta_tier: str
+    included: bool
+    reason: str | None
+    depreciation: FxDepreciationSnapshot | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class RiskInputs:
     product_id: UUID
     workspace_id: UUID
@@ -48,6 +68,11 @@ class RiskInputs:
     open_orders: tuple[OpenOrderObservation, ...]
     last_stock_adjustment_at: datetime | None
     alert_thresholds: dict[str, float]
+    enabled_risk_factors: tuple[str, ...] = ()
+    imports_goods: bool = False
+    seasonality_sales: tuple[DailySalePoint, ...] = ()
+    fx_delay: FxDelayInput | None = None
+    # Retained for hash/backward compat; actual m comes from causal resolution.
     seasonality_multiplier: float = 1.0
 
 

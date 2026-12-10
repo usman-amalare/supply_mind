@@ -125,6 +125,8 @@ class WorkspaceService:
         return WorkspaceSettingsView(
             notification_prefs=_read_prefs(row.notification_prefs),
             enabled_risk_factors=_read_risk_factors(row.enabled_risk_factors),
+            fx_delay_beta=row.fx_delay_beta,
+            fx_rate_type=row.fx_rate_type,
         )
 
     def update_settings(self, body: WorkspaceSettingsPatch) -> WorkspaceSettingsView:
@@ -137,6 +139,10 @@ class WorkspaceService:
             "enabled_risk_factors": [
                 item.value for item in _read_risk_factors(current.enabled_risk_factors)
             ],
+            "fx_delay_beta": (
+                None if current.fx_delay_beta is None else format(current.fx_delay_beta, "f")
+            ),
+            "fx_rate_type": current.fx_rate_type,
         }
         after = dict(before)
         if "notification_prefs" in body.model_fields_set:
@@ -171,6 +177,21 @@ class WorkspaceService:
             if updated is None:
                 raise _NOT_FOUND
             after["enabled_risk_factors"] = factor_values
+        if "fx_delay_beta" in body.model_fields_set or "fx_rate_type" in body.model_fields_set:
+            updated = self._repo.set_fx_assumptions(
+                fx_delay_beta=body.fx_delay_beta,
+                fx_rate_type=body.fx_rate_type,
+                update_beta="fx_delay_beta" in body.model_fields_set,
+                update_rate_type="fx_rate_type" in body.model_fields_set,
+            )
+            if updated is None:
+                raise _NOT_FOUND
+            if "fx_delay_beta" in body.model_fields_set:
+                after["fx_delay_beta"] = (
+                    None if body.fx_delay_beta is None else format(body.fx_delay_beta, "f")
+                )
+            if "fx_rate_type" in body.model_fields_set:
+                after["fx_rate_type"] = body.fx_rate_type
         self._audit.append(
             workspace_id=self._tenant.workspace_id,
             actor=str(self._actor_id),

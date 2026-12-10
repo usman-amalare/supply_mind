@@ -10,6 +10,7 @@ a `TenantContext` and ignores any other workspace id.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select
@@ -84,6 +85,23 @@ class WorkspaceRepository(TenantRepository):
         if row is None:
             return None
         row.enabled_risk_factors = factors
+        return row
+
+    def set_fx_assumptions(
+        self,
+        *,
+        fx_delay_beta: Decimal | None = None,
+        fx_rate_type: str | None = None,
+        update_beta: bool = False,
+        update_rate_type: bool = False,
+    ) -> WorkspaceSettings | None:
+        row = self.get_settings()
+        if row is None:
+            return None
+        if update_beta:
+            row.fx_delay_beta = fx_delay_beta
+        if update_rate_type:
+            row.fx_rate_type = fx_rate_type
         return row
 
     def set_onboarding(

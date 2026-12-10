@@ -670,7 +670,8 @@ def test_settings_are_isolated_between_workspaces(client: TestClient) -> None:
     assert other.status_code == 200
     assert other.json() == own.json()
     assert "ai_monthly" not in other.text
-    assert "fx_delay" not in other.text
+    assert other.json()["fx_delay_beta"] is None
+    assert other.json()["fx_rate_type"] is None
 
 
 def test_settings_patch_cannot_change_another_workspace(

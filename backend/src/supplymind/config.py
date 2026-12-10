@@ -65,9 +65,11 @@ class Settings(BaseSettings):
     ai_monthly_cost_cap: Decimal | None = None
     csv_max_bytes: int = Field(default=5_000_000, gt=0)
     csv_max_rows: int = Field(default=50_000, gt=0)
-    fx_provider: Literal["manual"] = "manual"
+    # manual = owner-entered rates only. cbn_nfem = live CBN NFEM official rate (verified).
+    fx_provider: Literal["manual", "cbn_nfem"] = "manual"
     fx_staleness_hours: int = Field(default=48, gt=0)
     fx_refresh_interval_hours: int = Field(default=6, gt=0)
+    fx_http_timeout_s: float = Field(default=20.0, gt=0)
     smtp_host: str | None = None
     smtp_port: int = Field(default=1025, ge=1, le=65535)
     smtp_username: str | None = None

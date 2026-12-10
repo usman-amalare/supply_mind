@@ -1,6 +1,6 @@
 # API
 
-Backend routes through Stage 8 (baseline risk engine). Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
+Backend routes through Stage 9 (seasonality, FX signals, causal risk engine). Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
 
 Errors use `{ "error": { "code", "message", "details"?, "request_id" } }`. `details` is omitted when there is nothing useful to add. Responses do not include stack traces, SQL, password hashes, or session tokens.
 
@@ -100,11 +100,11 @@ Body: any non-empty subset of `name`, `industry`, `size_band`. Requires CSRF. Ex
 
 ### `GET /api/v1/workspace/settings`
 
-Returns `notification_prefs` (`recipient_emails`, `cooldown_hours`) and `enabled_risk_factors` (`vendor_reliability`, `fx_rate`, `seasonality`). Alert thresholds, AI caps, and FX fields are not in this response.
+Returns `notification_prefs` (`recipient_emails`, `cooldown_hours`), `enabled_risk_factors` (`vendor_reliability`, `fx_rate`, `seasonality`), `fx_delay_beta` (nullable owner assumption), and `fx_rate_type` (nullable preferred observation type). Alert thresholds and AI caps remain out of this response.
 
 ### `PATCH /api/v1/workspace/settings`
 
-Body: any non-empty subset of `notification_prefs` and `enabled_risk_factors`. Requires CSRF. Present fields replace those values; omitted fields are unchanged. Risk-factor lists are deduped and stored in canonical order. Other settings columns are left unchanged.
+Body: any non-empty subset of `notification_prefs`, `enabled_risk_factors`, `fx_delay_beta`, and `fx_rate_type`. Requires CSRF. Present fields replace those values; omitted fields are unchanged. Risk-factor lists are deduped and stored in canonical order. Setting `fx_delay_beta` is an explicit owner assumption (no invented default).
 
 Missing settings for the caller's own workspace return `404` `not_found`. Another workspace's settings are not addressable on these routes.
 
@@ -282,7 +282,7 @@ Authenticated. Returns delivered-order observations and aggregates for one vendo
 
 ## Risk assessments
 
-Deterministic baseline stock-out assessments (`baseline-1.0.0`). Formulas in `docs/RISK_ENGINE.md` / D-025. `stockout_probability` may be null when evidence is insufficient. Numbers come only from the risk engine.
+Causal stock-out assessments (`causal-1.0.0`). Formulas in `docs/RISK_ENGINE.md` / D-025 / D-026. `stockout_probability` may be null when evidence is insufficient. Contributions use exact Shapley when factors are enabled and quantifiable. Numbers come only from the risk engine.
 
 ### `GET /api/v1/risk-snapshots`
 
@@ -304,7 +304,23 @@ Stock adjustments, sales commits, and order create/receipt/cancel also enqueue `
 
 ## Jobs (infrastructure)
 
-Enqueue and cancel are **not** exposed to business users. Application code uses `JobService.enqueue` / `cancel` (D-024). Allowlisted types include `system.ping` and `risk.recalculate_product`.
+Enqueue and cancel are **not** exposed to business users. Application code uses `JobService.enqueue` / `cancel` (D-024). Allowlisted types include `system.ping`, `risk.recalculate_product`, and `fx.refresh`.
+
+## FX signals (global observations)
+
+FX rows have no `workspace_id` (D-006). Authenticated owners may read status and enter rates; observations are shared process-wide.
+
+### `GET /api/v1/fx/status`
+
+Latest observation: `pair`, `available`, `stale`, `provider`, `rate`, `rate_type`, `observed_on`, `source`, `fetched_at`.
+
+### `POST /api/v1/fx/manual`
+
+Body: `rate` (>0), `observed_on`, `rate_type`, optional `note`. Requires CSRF. Source stored as `manual`.
+
+### `POST /api/v1/fx/refresh`
+
+Requires CSRF. When `FX_PROVIDER=manual`, does not call the network and keeps last good value. When `cbn_nfem`, fetches CBN NFEM and upserts by `(pair, rate_type, observed_on, source)`.
 
 ### `GET /ops/jobs`
 

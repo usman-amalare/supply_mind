@@ -135,13 +135,19 @@ PostgreSQL `jobs` table remains the queue (no Redis/Celery). Worker claims with 
 
 ## Stage 8 — Deterministic baseline risk engine
 
-**Status:** Implemented. **Date:** 2026-12-09.
+**Status:** Implemented. **Date:** 2026-12-09. **Commit:** `652b0ed` (includes Stages 4.5–8).
 
-`docs/RISK_ENGINE.md` documents Section 10 demand, arrival, stock-out probability, confidence, and bands. Engine version `baseline-1.0.0` persists `risk_snapshots` (existing schema; no new migration). Seasonality multiplier `m = 1`. Causal Shapley contributions deferred. Job type `risk.recalculate_product` is registered; stock/sales/order mutations enqueue deduped recalcs without failing the business path. Explicit `POST …/risk/recalculate` assesses synchronously. Independent oracle module verifies Section 10.4 numerics in unit tests. See D-025.
+`docs/RISK_ENGINE.md` documented Section 10 demand, arrival, stock-out probability, confidence, and bands. Engine version was `baseline-1.0.0` (superseded by Stage 9 `causal-1.0.0`). See D-025.
 
-**Evidence:** `docs/RISK_ENGINE.md`, `docs/API.md`, D-025, and the Stage 8 command log.
+**Evidence:** Stage 8 quality gates — `167 passed, 2 warnings`; ruff/mypy/bandit/pip-audit exit 0 (2026-12-10).
 
-**Not acceptance of this stage:** alerts lifecycle, seasonality/FX, causal layer, explanations, or backtest harness claims of predictive accuracy.
+## Stage 9 — Seasonality, FX, and causal Shapley
+
+**Status:** Implemented. **Date:** 2026-12-10.
+
+Combines reconstructed plan Stages 9–10 per the Stage 9 execution brief (D-026). Nigerian seasonality dataset with cited dates; live FX evaluation (CBN NFEM + ExchangeRate-API); `FxRateProvider` with manual + `cbn_nfem`; causal exact Shapley; migration `0005` seeds events. `dowhy`/`pgmpy` not added. Docs: `RISK_ENGINE.md`, `FX_PROVIDER_EVALUATION.md`, `KNOWN_LIMITATIONS.md`, D-026.
+
+**Not acceptance of this stage:** alert lifecycle, explanations, email, backtest accuracy claims, or the brief’s unattended FX criterion while default provider is manual.
 
 ## Later stages (Proposed, reconstructed)
 
@@ -149,8 +155,7 @@ Do not start a stage until the previous one's acceptance criteria are recorded a
 
 | Stage | Objective | Prerequisites |
 |---|---|---|
-| 9 | Seasonality calendar with cited dates, and FX. Live-verify at least two rate sources or keep manual entry and mark auto-update blocked | Stage 8 |
-| 10 | Causal layer on networkx. Evaluate dowhy/pgmpy only if a measured gain is shown. No default β | Stages 8 and 9 |
+| 10 | *(Folded into Stage 9 — causal Shapley shipped as D-026. Reserved if further DAG tooling is justified.)* | — |
 | 11 | Alert lifecycle, dedupe, hysteresis, cooldown | Stage 8, jobs for async paths |
 | 12 | Explanation provider, fallback, validation, cache, caps. Live OpenAI stays unverified without a real credential and a documented model id | Stage 11 |
 | 13 | Email notifications over SMTP. Mailpit locally. Delivery without credentials is a tested failure, not a fake send | Stage 11 |
@@ -170,8 +175,8 @@ The product brief's pilot (3–5 businesses for 4 weeks) and the "Naira rate upd
 - Sections 14–16 and Appendix A are missing (D-001).
 - GNU make is not installed locally (D-012).
 - No agreed AI monthly cap (D-008).
-- No verified FX provider or rate type (D-002, D-010).
-- No seasonal dates are seeded. Dates must be cited or marked `needs_verification`. None were invented.
+- FX default remains `manual`; `cbn_nfem` is optional after live verification (D-026). Brief unattended-update criterion still unmet on default.
+- Some lunar 2027–2028 and national 2028 school rows remain `needs_verification`.
 - Password-reset email is not sent. The token API exists; delivery is Stage 13 (D-017).
 - Email verification is not implemented.
 - Vendor and product restore-from-archive is not implemented.
@@ -181,13 +186,12 @@ The product brief's pilot (3–5 businesses for 4 weeks) and the "Naira rate upd
 - Sales import `replace` without `deduct_from_stock` does not reverse a prior stock deduction (D-021).
 - The Section 9 isolation suite for alerts, explanations, usage, and notifications waits for those routes. Settings, vendors, products, product–vendor links, stock, onboarding, sales imports, orders, and risk snapshots are covered.
 - Order receipt reversal / editing delivered history is not implemented (D-023).
-- Seasonality, FX, and causal Shapley contributions are not applied (`m = 1`; D-025).
 - Auth rate limits are in-process only and use the socket address, not a forwarded client IP.
 - `TRUNCATE` on append-only tables is not blocked (D-011).
 
 ## Next valid stage
 
-Stage 9 — seasonality calendar with cited dates, and FX provider evaluation. Do not start frontend screens. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
+Stage 11 — alert lifecycle (dedupe, hysteresis, cooldown). Do not start frontend screens. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
 
 ## Command log
 
@@ -327,3 +331,21 @@ Commands were run from `backend/` unless noted. Stages 4.5–7 remained uncommit
 - `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0.
 - `uv run pip-audit` — exit 0. `No known vulnerabilities found`.
 - `uv run pytest` — exit 0. **167 passed**, 2 warnings, 128.18s. Includes ≥20 hand-checked unit scenarios + independent oracle, risk API/persistence/job enqueue/isolation, and Stages 0–7. No new Alembic revision (existing `risk_snapshots` table).
+
+### Measured 2026-12-10 — Stage 8 finalize (commit/push)
+
+- Working tree Stages 4.5–8 verified again: pytest **167 passed**, 2 warnings; ruff/mypy/bandit/pip-audit exit 0.
+- Commit `652b0ed` `feat(risk): implement baseline inventory risk engine` pushed to `origin/main` (`bac67ad..652b0ed`).
+
+### Measured 2026-12-10 — Stage 9 (seasonality, FX, causal)
+
+Commands from `backend/` unless noted.
+
+- Live FX probes: CBN `GetAllNFEM_Rates` HTTP 200; `open.er-api.com/v6/latest/USD` HTTP 200; Frankfurter CBN provider HTTP 200. Recorded in `docs/FX_PROVIDER_EVALUATION.md`.
+- `uv sync --all-groups` — exit 0 (`httpx` promoted to runtime dependency).
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0.
+- `uv run mypy` — exit 0 (`120` source files).
+- `uv run bandit -c pyproject.toml -r src` — exit 0.
+- `uv run pip-audit` — exit 0. `No known vulnerabilities found`.
+- `uv run pytest` — exit 0. **185 passed**, 2 warnings, 129.08s. Migration `0005_seed_seasonal_events` included.

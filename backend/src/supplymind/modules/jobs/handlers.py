@@ -78,6 +78,23 @@ def _handle_risk_recalculate_product(
     ).recalculate(product_id)
 
 
+class FxRefreshPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+def _handle_fx_refresh(
+    job: Job,
+    session: Session,
+    *,
+    clock: Clock,
+    settings: Settings,
+) -> None:
+    from supplymind.modules.signals.fx_service import FxService
+
+    del job
+    FxService(session, clock=clock, settings=settings).refresh()
+
+
 _REGISTRY: dict[str, JobTypeSpec] = {}
 
 
@@ -145,6 +162,15 @@ def _ensure_builtins() -> None:
                 payload_model=RiskRecalculateProductPayload,
                 handler=_handle_risk_recalculate_product,
                 requires_workspace=True,
+            )
+        )
+    if "fx.refresh" not in _REGISTRY:
+        register_job_type(
+            JobTypeSpec(
+                name="fx.refresh",
+                payload_model=FxRefreshPayload,
+                handler=_handle_fx_refresh,
+                requires_workspace=False,
             )
         )
 

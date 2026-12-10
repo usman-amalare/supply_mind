@@ -74,7 +74,24 @@ def canonical_inputs_payload(inputs: RiskInputs) -> dict[str, object]:
             else inputs.last_stock_adjustment_at.isoformat()
         ),
         "alert_thresholds": _jsonable(inputs.alert_thresholds),
+        "enabled_risk_factors": list(inputs.enabled_risk_factors),
+        "imports_goods": inputs.imports_goods,
         "seasonality_multiplier": inputs.seasonality_multiplier,
+        "fx_delay": (
+            None
+            if inputs.fx_delay is None
+            else {
+                "delta_fx_days": inputs.fx_delay.delta_fx_days,
+                "beta": inputs.fx_delay.beta,
+                "beta_tier": inputs.fx_delay.beta_tier,
+                "included": inputs.fx_delay.included,
+                "reason": inputs.fx_delay.reason,
+            }
+        ),
+        "seasonality_sales": [
+            {"day": point.day.isoformat(), "quantity": format(point.quantity, "f")}
+            for point in sorted(inputs.seasonality_sales, key=lambda p: p.day)
+        ],
     }
 
 

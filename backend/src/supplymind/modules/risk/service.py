@@ -53,11 +53,14 @@ class RiskService:
 
     def history(self, product_id: UUID, *, page: int, page_size: int) -> Page[RiskSnapshotView]:
         # Ensure product exists via a latest-or-empty check through gather
+        now = self._clock.now()
         inputs = load_risk_inputs(
             self._session,
             self._tenant,
             product_id,
-            as_of=self._clock.now().date(),
+            as_of=now.date(),
+            now=now,
+            staleness_hours=self._settings.fx_staleness_hours,
         )
         if inputs is None:
             raise _NOT_FOUND
@@ -85,6 +88,8 @@ class RiskService:
             self._tenant,
             product_id,
             as_of=now.date(),
+            now=now,
+            staleness_hours=self._settings.fx_staleness_hours,
         )
         if inputs is None:
             raise _NOT_FOUND

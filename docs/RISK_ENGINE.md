@@ -1,6 +1,6 @@
-# Risk engine — baseline v1 (`baseline-1.0.0`)
+# Risk engine — causal v1 (`causal-1.0.0`)
 
-**Status:** Implemented for Stage 8 (deterministic + statistical layers). Causal interventions (Section 11) and FX/seasonality multipliers are **not** applied yet; seasonality multiplier `m = 1`. Language generation is out of scope.
+**Status:** Implemented for Stages 8–9 (deterministic + statistical + causal Shapley). Language generation is out of scope.
 
 This document is the engineering authority for numbers. The language model must never invent or alter these values.
 
@@ -8,7 +8,7 @@ This document is the engineering authority for numbers. The language model must 
 
 1. Deterministic inventory arithmetic (`days_of_cover`, shortfall).
 2. Statistical estimation (demand, arrival-time distribution).
-3. Causal reasoning — **deferred** (Stage 10).
+3. Causal reasoning — DAG `causal-dag-v1` with exact Shapley over ≤ 3 treatable factors.
 4. Language generation — **deferred** (Stage 12).
 
 ## Constants (defaults)
@@ -18,9 +18,12 @@ This document is the engineering authority for numbers. The language model must 
 | `W` | 56 days | Lookback window over covered sales days |
 | `H` | 14 days | EWMA half-life |
 | `MIN_DEMAND_DAYS` | 14 | Below this → `insufficient_evidence`, no probability |
-| `N_VENDOR_MIN` | 5 | Empirical lead/lateness when ≥ 5 delivered orders |
+| `N_VENDOR_MIN` | 5 | Empirical lead/lateness when ≥ 5 delivered orders **and** `vendor_reliability` enabled |
+| `k` (seasonality shrink) | 2 | Shrink uplift toward 1 by `n/(n+k)` |
 | `safety_days` | 3 | Suggested reorder quantity only (not in `P`) |
 | Band edges | 0.25 / 0.50 / 0.80 | Workspace-configurable; **not calibrated truth** |
+| FX staleness | 48 h | Stale FX excluded from contributions |
+| FX refresh | 6 h | Job `fx.refresh` when `FX_PROVIDER=cbn_nfem` |
 
 ## 1. Sales series
 
@@ -29,6 +32,8 @@ For each calendar day `d` in `[as_of − W + 1, as_of]`:
 - If `d` is **outside** `sales_coverage` → **exclude** (unknown; never treat as zero).
 - If `d` is **inside** coverage and no `sales_daily` row → **zero**.
 - If a row exists → use `quantity`.
+
+Seasonality uplift may use a longer covered history (default 800 days) for prior event occurrences only.
 
 ## 2. Demand estimate
 
@@ -44,7 +49,7 @@ Weight: `w_i = 2^(−age_i / H)`.
 
 If ≥ 70% of covered days are zero → `demand_pattern = intermittent` (confidence penalty). Croston is **not** implemented.
 
-`d̂_m = d̂ · m` with `m = 1` in Stage 8.
+`d̂_m = d̂ · m` where `m` is the seasonality multiplier from Section 11 (1 when seasonality is disabled, insufficient, or not applicable).
 
 Zero demand with adequate coverage (`n_covered ≥ 14`, `d̂_m = 0`): `stockout_probability = 0`, band `low`, `days_of_cover = null`, flag `zero_demand_infinite_cover`.
 
@@ -52,16 +57,17 @@ Zero demand with adequate coverage (`n_covered ≥ 14`, `d̂_m = 0`): `stockout_
 
 Primary vendor only (backup never lowers risk).
 
-**Open order** for the product (status `open`, outstanding qty > 0), earliest `expected_date`:
+Treatable factor `vendor_reliability` (when **enabled** and `n_vendor ≥ 5`):
 
-- `e = max(0, (expected_date − as_of).days)`
-- If `n_vendor ≥ 5`: empirical lateness pmf over integer `δ = (actual − expected).days` from delivered orders; `A = e + δ`
-- Else: `δ = 0` point mass; confidence capped at `medium`
+- Open order: `A = e + δ` with empirical lateness pmf.
+- No open order: empirical lead-time pmf.
 
-**No open order:**
+When `vendor_reliability` is **disabled** or insufficient (`n_vendor < 5`):
 
-- If `n_vendor ≥ 5`: empirical lead-time pmf `L = (actual − order_date).days`
-- Else: point mass at `typical_lead_time_days`
+- Open order: `δ = 0` (on-time at expected date).
+- No open order: point mass at `typical_lead_time_days`.
+
+FX factor (when enabled, quantifiable, vendor `imports_goods`, FX fresh): shift `A` by `δ_fx = β · max(0, Δ30)` days (integer rounded).
 
 Missing primary vendor → `insufficient_evidence` (no probability).
 
@@ -74,20 +80,53 @@ D(a) ~ Normal( μ = d̂_m · a ,  σ² = σ̂² · a )
 
 `S` = on-hand stock. Open orders affect `A` only (not added to `S`).
 
-- If `σ̂ = 0` or `a = 0` with `σ = 0`: `P = 1[μ ≥ S]` (for `a = 0`, μ = 0 so `P = 1[0 ≥ S]` i.e. 1 iff `S ≤ 0`).
+- If `σ̂ = 0` or `a = 0` with `σ = 0`: `P = 1[μ ≥ S]`.
 - Else: `P(D ≥ S) = scipy.stats.norm.sf(S, loc=μ, scale=σ)` with `σ = σ̂·√a`.
 
-**Interpretation:** this is a **model-based** estimate under independent daily demand and a normal approximation. It is **not** a calibrated real-world frequency. UI may show a percentage only when `confidence ≥ medium` (Section 10.5).
+**Interpretation:** model-based estimate under independent daily demand and a normal approximation. **Not** a calibrated real-world frequency. UI may show a percentage only when `confidence ≥ medium` (Section 10.5).
 
 Derived:
 
 - `days_of_cover = S / d̂_m` when `d̂_m > 0`, else `null`
-- `expected_arrival_days = E[A] = Σ_a a·w_a`
-- `expected_shortfall_days = max(0, E[A] − days_of_cover)` when days_of_cover is not null, else `null`
+- `expected_arrival_days = E[A]`
+- `expected_shortfall_days = max(0, E[A] − days_of_cover)` when days_of_cover is not null
 
 Risk bands (defaults): `low < 0.25 ≤ medium < 0.50 ≤ high < 0.80 ≤ critical`.
 
-## 5. Confidence (0–100 → low / medium / high)
+## 5. Causal DAG (`causal-dag-v1`)
+
+```
+SeasonalEvent ──► DemandMultiplier (m) ──► DemandRate ──► StockDepletion ──► StockOut
+VendorReliability ──► ArrivalDelay (δ) ──► ArrivalTime (A) ──► StockOut
+FxDepreciation ──► ArrivalDelay (δ_fx)     [only imports_goods vendors]
+StockOnHand ──► StockDepletion
+```
+
+Treatable factors: `seasonality`, `vendor_reliability`, `fx_rate`. Baseline stock vs demand vs nominal lead is reported as `stock_position` = `risk(∅)`.
+
+### Seasonality → `m`
+
+Calendar (`nigeria_seasonal_events_v1.json`) identifies overlapping events. **Never** supplies hand-picked multipliers.
+
+For each verified overlapping event, uplift = mean daily sales during prior occurrence(s) ÷ mean daily sales in the equal-length pre-event baseline, shrunk toward 1 by `n/(n+k)` (`k=2`). Product of per-event multipliers. No covered prior occurrence → that event contributes `m=1`, tier `insufficient` ("event upcoming, uplift unknown").
+
+### Vendor reliability → `δ`
+
+Empirical lateness when `n_vendor ≥ 5` and factor enabled (`data_estimated`). Else `insufficient` / disabled → on-time.
+
+### FX → `δ_fx`
+
+`Δ30` = fraction change in NGN-per-USD over ~30 days within a **single** `rate_type`. Positive means NGN depreciation. Applies only if `imports_goods`.
+
+`β` is `data_estimated` only with ≥ 15 import deliveries, OLS of lateness on lagged `Δ30`, and shuffled-FX placebo refutation (`|slope| > |placebo|`). Otherwise `assumption_based` only if the owner set `fx_delay_beta`. No invented default β. Stale FX → exclude.
+
+### Exact Shapley
+
+For each subset `T` of enabled **quantifiable** factors, `risk(T)` uses actual values for factors in `T` and neutrals otherwise (`m=1`, `δ=0`, `δ_fx=0`). Contribution = Shapley value. Identity: `risk(∅) + Σ φ_i = risk(all)`. Shares shown only when `risk(all) ≥ 0.05`. Stale/insufficient factors are excluded with reasons.
+
+Disabling a factor changes the computation.
+
+## 6. Confidence (0–100 → low / medium / high)
 
 | Component | Points |
 |---|---|
@@ -99,20 +138,28 @@ Risk bands (defaults): `low < 0.25 ≤ medium < 0.50 ≤ high < 0.80 ≤ critica
 
 Map: `<40 → low`, `40–69 → medium`, `≥70 → high`. Stored in `data_quality`.
 
-## 6. Persistence
+## 7. Persistence
 
-`risk_snapshots` row per distinct `inputs_hash` (SHA-256 of canonical JSON inputs + `engine_version`). Same hash → reuse existing snapshot (no duplicate row).
+`risk_snapshots` row per distinct `inputs_hash` (SHA-256 of canonical JSON inputs + `engine_version`). Same hash → reuse existing snapshot. Evidence stores DAG version, factor tiers, parameters, and arrival meta. Contributions store Shapley outputs.
 
-## 7. Recalculation
+## 8. Recalculation
 
 - Explicit `POST …/risk/recalculate` runs assessment synchronously.
 - Stock adjustments, sales commits, and order create/receipt/cancel enqueue `risk.recalculate_product` with dedupe key `{workspace_id}:risk:product:{product_id}`.
-- Business mutations **must not** fail if enqueue fails (duplicate or error is logged / ignored).
+- `fx.refresh` refreshes the configured provider (no-op fetch when `manual`).
 
-## 8. Known limitations (Stage 8)
+## 9. What this does **not** establish
 
-- No seasonality / FX / causal Shapley contributions.
+- Edges are **documented domain assumptions**, not proven causal effects from an RCT.
+- Shapley shares are intervention attributions under this DAG, not unique true causes.
+- `dowhy` / `pgmpy` are not dependencies (D-026): exact Shapley for n≤3 and a hand placebo suffice; no measured gain justified adding them.
+- Synthetic or unit-test data is not evidence of real-world predictive accuracy.
+
+## 10. Known limitations (Stage 9)
+
 - Normal demand approximation; intermittent demand not Croston.
 - Vendor empirical distributions are unweighted frequencies.
 - Alert lifecycle not opened here (Stage 11).
 - Backtest harness not built in this stage.
+- Lunar dates for 2027–2028 and the national 2028 school placeholder remain `needs_verification` until cited confirmation.
+- Automatic FX requires `FX_PROVIDER=cbn_nfem`; default remains manual.

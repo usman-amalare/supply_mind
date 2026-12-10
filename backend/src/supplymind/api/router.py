@@ -11,6 +11,7 @@ from supplymind.modules.onboarding.router import router as onboarding_router
 from supplymind.modules.orders.router import router as orders_router
 from supplymind.modules.risk.router import router as risk_router
 from supplymind.modules.sales.router import router as sales_router
+from supplymind.modules.signals.router import router as signals_router
 from supplymind.modules.workspaces.router import router as workspace_router
 
 api_router = APIRouter()
@@ -23,3 +24,4 @@ api_router.include_router(inventory_router)
 api_router.include_router(sales_router)
 api_router.include_router(orders_router)
 api_router.include_router(risk_router)
+api_router.include_router(signals_router)
