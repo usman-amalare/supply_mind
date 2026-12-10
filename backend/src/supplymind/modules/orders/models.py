@@ -62,6 +62,16 @@ class OrderLine(UUIDPrimaryKeyMixin, WorkspaceIdMixin, TimestampMixin, Base):
         ),
         CheckConstraint("qty_ordered > 0", name="qty_ordered_positive"),
         CheckConstraint("qty_received >= 0", name="qty_received_non_negative"),
+        CheckConstraint(
+            "qty_received <= qty_ordered",
+            name="ck_order_lines_qty_received_lte_ordered",
+        ),
+        UniqueConstraint(
+            "workspace_id",
+            "order_id",
+            "product_id",
+            name="uq_order_lines_order_product",
+        ),
     )
 
     order_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)

@@ -9,6 +9,7 @@ a `TenantContext` and ignores any other workspace id.
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -77,3 +78,23 @@ class WorkspaceRepository(TenantRepository):
             return None
         row.notification_prefs = prefs
         return row
+
+    def replace_enabled_risk_factors(self, factors: list[str]) -> WorkspaceSettings | None:
+        row = self.get_settings()
+        if row is None:
+            return None
+        row.enabled_risk_factors = factors
+        return row
+
+    def set_onboarding(
+        self,
+        *,
+        step: OnboardingStep,
+        completed_at: datetime | None,
+    ) -> Workspace | None:
+        workspace = self.get_workspace()
+        if workspace is None:
+            return None
+        workspace.onboarding_step = step
+        workspace.onboarding_completed_at = completed_at
+        return workspace

@@ -20,6 +20,12 @@ class MembershipRole(StrEnum):
     OWNER = "owner"
 
 
+class RiskFactor(StrEnum):
+    VENDOR_RELIABILITY = "vendor_reliability"
+    FX_RATE = "fx_rate"
+    SEASONALITY = "seasonality"
+
+
 class VendorRole(StrEnum):
     PRIMARY = "primary"
     BACKUP = "backup"
@@ -95,6 +101,7 @@ class JobStatus(StrEnum):
     RUNNING = "running"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 def pg_enum(enum_cls: type[StrEnum], name: str) -> SAEnum:

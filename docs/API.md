@@ -1,6 +1,6 @@
 # API
 
-Stage 2 exposes identity and the current workspace. Later resources are not implemented. Paths are under `/api/v1`. JSON only.
+Backend routes through Stage 8 (baseline risk engine). Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
 
 Errors use `{ "error": { "code", "message", "details"?, "request_id" } }`. `details` is omitted when there is nothing useful to add. Responses do not include stack traces, SQL, password hashes, or session tokens.
 
@@ -92,23 +92,37 @@ The workspace is the one owned by the session. These routes do not take a worksp
 
 ### `GET /api/v1/workspace`
 
-Returns the session workspace. A `workspace_id` query parameter is ignored.
+Returns the session workspace (`id`, `name`, `industry`, `size_band`, `timezone`, `currency`, `onboarding_step`, `onboarding_completed_at`). A `workspace_id` query parameter is ignored.
 
 ### `PATCH /api/v1/workspace`
 
-Body: `name`. Requires CSRF. Extra fields are rejected.
+Body: any non-empty subset of `name`, `industry`, `size_band`. Requires CSRF. Extra fields are rejected. Omitting a field leaves it unchanged; explicit `null` clears `industry` or `size_band`. `name` cannot be null. Currency and timezone are not editable on this route.
 
 ### `GET /api/v1/workspace/settings`
 
-Returns `notification_prefs.recipient_emails` and `notification_prefs.cooldown_hours` only. Alert thresholds, risk factors, AI caps, and FX fields are not in this response.
+Returns `notification_prefs` (`recipient_emails`, `cooldown_hours`) and `enabled_risk_factors` (`vendor_reliability`, `fx_rate`, `seasonality`). Alert thresholds, AI caps, and FX fields are not in this response.
 
 ### `PATCH /api/v1/workspace/settings`
 
-Body: `notification_prefs` with `recipient_emails` (at most 20) and `cooldown_hours` (1–168). Requires CSRF. Replaces those two fields. Other settings columns are left unchanged.
+Body: any non-empty subset of `notification_prefs` and `enabled_risk_factors`. Requires CSRF. Present fields replace those values; omitted fields are unchanged. Risk-factor lists are deduped and stored in canonical order. Other settings columns are left unchanged.
 
 Missing settings for the caller's own workspace return `404` `not_found`. Another workspace's settings are not addressable on these routes.
 
 A session whose user has no membership, or more than one, receives `403` `workspace_unavailable`.
+
+## Onboarding
+
+Guided progression for the owner workspace (D-020). Order: `company` → `vendors` → `products` → `sales_history` → `risk_factors` → `finish`.
+
+### `GET /api/v1/onboarding`
+
+Authenticated. Returns `step`, `completed_at`, `next_step`, `can_advance`, `blocking_reasons`, and `checklist` (`company_profile_complete`, `active_vendor_count`, `active_product_with_primary_count`, `enabled_risk_factors`). Query `workspace_id` is ignored.
+
+### `POST /api/v1/onboarding/advance`
+
+Authenticated + CSRF. Advances exactly one step when the current step's gates pass. Company requires industry and size_band. Vendors require ≥1 active vendor. Products require ≥1 active product with a primary vendor. Sales history is optional and always advanceable. Risk factors may be empty. Advancing into `finish` sets `onboarding_completed_at`.
+
+Errors: `409` `onboarding_incomplete` (with `blocking_reasons`) or `onboarding_completed`.
 
 ## Catalog
 
@@ -201,3 +215,97 @@ Authenticated. Paginated newest-first (`created_at` desc, `id` desc). Query: `pa
 #### `GET /api/v1/products/{product_id}/stock`
 
 Authenticated. Returns `{product_id, current_stock, ledger_status, latest_balance_after}`. `ledger_status` is `ok` when the latest ledger `balance_after` matches `current_stock`, `uninitialized` when there are no ledger rows, or `mismatch` when they disagree. This endpoint never rewrites stock or the ledger.
+
+## Sales history import
+
+CSV sales history feeds demand estimation. It does not change on-hand stock unless `deduct_from_stock=true` on upload (default false). See D-021.
+
+Supported UTF-8 CSV columns (headers required, case-insensitive): `sku`, `sale_date`, `quantity`. `date_format` is `iso` (`YYYY-MM-DD`) only. Limits: `CSV_MAX_BYTES` / `CSV_MAX_ROWS`.
+
+### `POST /api/v1/sales-imports`
+
+Authenticated + CSRF. Rate-limited. Multipart form: `file` (`.csv`), optional `date_format` (default `iso`), `duplicate_policy` (`skip` \| `replace` \| `reject`, default `skip`), `deduct_from_stock` (default false).
+
+Parses synchronously into staged rows. `201` returns import summary. Status is `previewed` when the file structure is usable, otherwise `failed`. Same `file_sha256` in the workspace → `409` `duplicate_import_file`. Oversized file → `413` `payload_too_large`.
+
+### `GET /api/v1/sales-imports`
+
+Authenticated. Paginated import history, newest first.
+
+### `GET /api/v1/sales-imports/{import_id}`
+
+Authenticated. One import summary. Foreign ids → `404`.
+
+### `GET /api/v1/sales-imports/{import_id}/rows`
+
+Authenticated. Paginated staged rows. Optional `status` filter.
+
+### `POST /api/v1/sales-imports/{import_id}/commit`
+
+Authenticated + CSRF. Commits valid rows into `sales_daily`, expands `sales_coverage`, optionally writes `sale_deduction` ledger entries. On `replace` + `deduct_from_stock`, appends a compensating `correction` for a prior deducted quantity before the new deduction (D-021). Idempotent if already `committed`. Non-previewed imports → `409` `import_not_committable`. Policy `reject` on existing product/date → `409` `sales_duplicate`. Insufficient stock when deducting rolls back the commit.
+
+### `GET /api/v1/products/{product_id}/sales-daily`
+
+Authenticated. Paginated daily sales for a product. Optional `date_from`, `date_to`.
+
+### `GET /api/v1/products/{product_id}/sales-coverage`
+
+Authenticated. Returns `{product_id, covered_from, covered_to}`. Missing coverage → `404` `coverage_missing`.
+
+## Orders and delivery performance
+
+Records vendor orders and receipts so delivery performance can be measured. Not procurement automation. See D-023.
+
+### `POST /api/v1/orders`
+
+Authenticated + CSRF. Body: `vendor_id`, `order_date`, `expected_date`, `lines` (`product_id`, `qty_ordered` > 0). Vendor and products must be active in the workspace. Duplicate product on one order → `422`. `expected_date` before `order_date` → `422`. Creates status `open`. `201` returns `OrderView` (includes `qty_outstanding`, `is_late`).
+
+### `GET /api/v1/orders`
+
+Authenticated. Paginated. Optional filters: `vendor_id`, `status` (`open` \| `delivered` \| `cancelled`). Unknown `vendor_id` → `404`.
+
+### `GET /api/v1/orders/{order_id}`
+
+Authenticated. One order with lines. Foreign ids → `404`.
+
+### `POST /api/v1/orders/{order_id}/receipts`
+
+Authenticated + CSRF. Body: `lines` (`product_id`, `qty` > 0), optional `actual_delivery_date`, optional `complete` (default false). Applies each qty to outstanding, appends `receipt` stock ledger rows, audits in one transaction. Over-receipt → `409` `receipt_exceeds_ordered`. Non-open → `409` `order_not_open`. When all lines are fully received, or `complete=true` with nothing outstanding, status becomes `delivered` and `actual_delivery_date` is set (request value or today). `complete=true` with outstanding qty → `409` `order_incomplete`. `actual_delivery_date` without completing → `422`.
+
+### `POST /api/v1/orders/{order_id}/cancel`
+
+Authenticated + CSRF. Cancels an `open` order with no receipts. Otherwise `409` (`order_not_open` or `order_has_receipts`).
+
+### `GET /api/v1/vendors/{vendor_id}/delivery-performance`
+
+Authenticated. Returns delivered-order observations and aggregates for one vendor. `evidence_status` is `insufficient` when fewer than 5 delivered orders, else `sufficient`. `on_time_rate` / means are null only when there are zero deliveries. Foreign vendor → `404`.
+
+## Risk assessments
+
+Deterministic baseline stock-out assessments (`baseline-1.0.0`). Formulas in `docs/RISK_ENGINE.md` / D-025. `stockout_probability` may be null when evidence is insufficient. Numbers come only from the risk engine.
+
+### `GET /api/v1/risk-snapshots`
+
+Authenticated. Paginated latest snapshot per product in the workspace.
+
+### `GET /api/v1/products/{product_id}/risk`
+
+Authenticated. Latest snapshot for one product. Missing snapshot or foreign id → `404`.
+
+### `GET /api/v1/products/{product_id}/risk/history`
+
+Authenticated. Paginated historical snapshots for one product, newest first. Unknown product → `404`.
+
+### `POST /api/v1/products/{product_id}/risk/recalculate`
+
+Authenticated + CSRF. Runs assessment synchronously. Same `inputs_hash` reuses the existing snapshot (`reused_existing: true`). Response: `{snapshot, reused_existing}`.
+
+Stock adjustments, sales commits, and order create/receipt/cancel also enqueue `risk.recalculate_product` (deduped). Enqueue failure does not fail those mutations.
+
+## Jobs (infrastructure)
+
+Enqueue and cancel are **not** exposed to business users. Application code uses `JobService.enqueue` / `cancel` (D-024). Allowlisted types include `system.ping` and `risk.recalculate_product`.
+
+### `GET /ops/jobs`
+
+Operator queue summary. Outside `/api/v1`. Requires configured `OPS_TOKEN` and header `X-Ops-Token`. When `OPS_TOKEN` is empty, returns `404`. Wrong token → `401`. Response: `{counts: {pending, running, succeeded, failed, cancelled}, generated_at, registered_job_types}`.

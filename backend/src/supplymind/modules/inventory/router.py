@@ -17,6 +17,7 @@ from supplymind.modules.inventory.schemas import (
     StockAdjustmentView,
 )
 from supplymind.modules.inventory.service import InventoryService
+from supplymind.modules.risk.triggers import schedule_product_risk_recalc
 
 router = APIRouter(dependencies=[Depends(require_csrf)])
 
@@ -43,7 +44,16 @@ def create_stock_adjustment(
     auth: Auth,
     db: Db,
 ) -> StockAdjustmentView:
-    return _service(request, auth, db).create_adjustment(product_id, body)
+    view = _service(request, auth, db).create_adjustment(product_id, body)
+    schedule_product_risk_recalc(
+        db,
+        auth.tenant,
+        product_id,
+        clock=request.app.state.clock,
+        settings=request.app.state.settings,
+        request_id=current_request_id(request),
+    )
+    return view
 
 
 @router.get(

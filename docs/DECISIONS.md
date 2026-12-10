@@ -81,7 +81,7 @@ Stored as strings with database checks when the value set is stated in Sections 
 - Confidence: `low`, `medium`, `high`
 - Explanation source: `ai`, `fallback`
 - Notification events: `opened`, `escalated`
-- Job statuses: **Assumed** `pending`, `running`, `succeeded`, `failed`. The partial unique index names the first two. Terminal states are required for `attempts` and `last_error` to have an end.
+- Job statuses: **Assumed** `pending`, `running`, `succeeded`, `failed`, plus Stage 7 `cancelled`. The partial unique index names the first two. “Retry scheduled” is represented as `pending` with `attempts > 0` and a future `run_at`, not a separate status. Terminal states are `succeeded`, `failed`, and `cancelled`.
 
 Not checked in the database yet, because the allowed sets are not specified:
 
@@ -137,7 +137,7 @@ Names stated by the master prompt are used as stated: `DATABASE_URL`, `APP_ENV`,
 
 `OPENAI_API_KEY` is the official SDK environment name for a credential the prompt requires the server to hold. It is not a hardcoded model or price.
 
-These names are **Assumed** and documented in `.env.example`: `APP_SECRET`, `LOG_LEVEL`, `FRONTEND_ORIGINS`, session variables, `CSRF_HEADER_NAME`, AI cap variables, `CSV_MAX_BYTES`, `CSV_MAX_ROWS`, `FX_PROVIDER`, `FX_STALENESS_HOURS`, `FX_REFRESH_INTERVAL_HOURS`, and the `SMTP_*` variables.
+These names are **Assumed** and documented in `.env.example`: `APP_SECRET`, `LOG_LEVEL`, `FRONTEND_ORIGINS`, session variables, `CSRF_HEADER_NAME`, AI cap variables, `CSV_MAX_BYTES`, `CSV_MAX_ROWS`, `FX_PROVIDER`, `FX_STALENESS_HOURS`, `FX_REFRESH_INTERVAL_HOURS`, the `SMTP_*` variables, Stage 7 `JOB_*` worker settings, and `OPS_TOKEN`.
 
 `OPENAI_TIMEOUT_S` defaults to 30 seconds (**Assumed**). Model id and both prices default to unset. `AI_SEND_PRODUCT_NAMES` defaults to false, which is specified.
 
@@ -250,3 +250,91 @@ Migration `0002_stock_ledger_baseline` (revises `0001_initial_schema`) adds nonn
 Product create always inserts that sole `initial` row in the same transaction as the product, including when opening stock is omitted or zero. Public `POST …/stock-adjustments` rejects `initial`. Zero deltas are rejected. `receipt` must be positive; `sale_deduction` and `damage` must be negative; `correction` and `manual_count` are signed deltas (not absolute counts).
 
 Negative resulting stock is rejected with `409` `insufficient_stock` (conservative Stage 4 rule; the master prompt did not specify clamp-to-zero). Adjustments use `FOR UPDATE` on the product row. `source_ref` is not an idempotency key for this endpoint. `GET …/stock` reports `ok` / `uninitialized` / `mismatch` and never auto-repairs. Append-only enforcement remains the Stage 1 triggers plus repository shape; no ledger edit/delete API.
+
+## D-020 — Business onboarding gates and company profile
+
+**Status:** Accepted. **Date:** 2026-12-07.
+
+PRD build-order item 2 (onboarding wizard) and master-prompt §4.3 required company → vendors → products → sales history → risk factors → finish. Stages 2–4 already had accounts, vendors, products, and stock, but workspace PATCH only renamed the company, settings omitted `enabled_risk_factors`, and `onboarding_step` never advanced.
+
+No migration. Existing columns are used. Currency remains `NGN` and timezone remains `Africa/Lagos` on this surface (registration defaults; not editable here).
+
+`PATCH /api/v1/workspace` accepts any non-empty subset of `name`, `industry`, `size_band`. Null clears `industry` / `size_band`. Leaving the company step requires non-blank name, industry, and size_band.
+
+`GET|POST /api/v1/onboarding[/advance]` is the wizard state machine. Advance is one step only. Gates: company profile complete; ≥1 active vendor; ≥1 active product with a primary vendor; sales history always advanceable (CSV still Stage 6); risk factors may be an empty selection. Completing into `finish` sets `onboarding_completed_at`. Repeat advance after completion returns `409` `onboarding_completed`.
+
+`GET|PATCH /api/v1/workspace/settings` now includes `enabled_risk_factors` (`vendor_reliability`, `fx_rate`, `seasonality`), deduped and ordered. Notification prefs remain replaceable independently. Alert thresholds, AI caps, and FX β stay out of this API.
+
+## D-021 — Sales CSV import format, duplicates, and stock deduction
+
+**Status:** Accepted. **Date:** 2026-12-07.
+
+The product roadmap prioritizes sales history before order tracking because demand estimation needs sales data. This stage is **Stage 5** in the operator roadmap (sales import). The earlier reconstructed ledger had listed orders before sales; that order is superseded here for product reasons. Orders remain the next stage.
+
+No Alembic revision. Existing `csv_imports`, `csv_import_rows`, `sales_daily`, and `sales_coverage` tables are used.
+
+**CSV format:** UTF-8 (BOM allowed). Required headers `sku`, `sale_date`, `quantity` (case-insensitive). `sale_date` uses `date_format=iso` (`YYYY-MM-DD`) only in this stage. Quantities use `NUMERIC(14,3)` non-negative rules. Max size/rows from `CSV_MAX_BYTES` / `CSV_MAX_ROWS`.
+
+**Flow:** multipart upload parses synchronously into staged rows and sets status `previewed` (or `failed`). Commit is idempotent when already `committed`. Within-file duplicate sku+date → row status `duplicate`. Unknown/archived SKU → `unknown_sku`.
+
+**duplicate_policy** on commit against existing `sales_daily`: `skip` (default), `replace`, or `reject` (`409` `sales_duplicate`). Same-file content (`file_sha256`) already present in uploaded/previewed/committed state → `409` `duplicate_import_file`.
+
+**deduct_from_stock** defaults false. When true, commit writes `sale_deduction` ledger entries with `source_ref=csv_import:{id}:{product_id}:{sale_date}` (and, on replace reversal, `csv_import_reverse:{id}:{product_id}:{sale_date}`). Insufficient stock rolls back the whole commit.
+
+**Replace + deduct_from_stock (resolved 2026-12-07):** when a commit with `duplicate_policy=replace` and `deduct_from_stock=true` overwrites a prior `sales_daily` row whose owning import also deducted stock, the commit appends (1) a positive `correction` ledger entry restoring the prior deducted quantity, then (2) a new `sale_deduction` for the replacement quantity. The ledger stays append-only; prior rows are not updated or deleted. Commit remains idempotent once the import is `committed`. If the prior import did not deduct, only the new deduction (if any) is applied. Replace without `deduct_from_stock` still does not reverse a prior deduction (limitation: stock is only corrected when the replacing import also deducts).
+
+**Coverage:** one expanded `sales_coverage` row per product (min/max of committed dates). Overlap across multiple coverage rows remains unresolved at the DB layer (D-007).
+
+## D-022 — python-multipart for CSV upload
+
+**Status:** Accepted. **Date:** 2026-12-07.
+
+FastAPI multipart form/file parsing requires `python-multipart`. Added as a runtime dependency for `POST /api/v1/sales-imports`. No alternative without inventing a non-multipart upload path contrary to Section 7.
+
+## D-023 — Orders, receipts, and vendor delivery performance
+
+**Status:** Accepted. **Date:** 2026-12-07.
+
+Stage 6 records vendor orders for delivery-performance measurement. It is not a procurement system: no approvals, payments, accounting, or automatic purchasing.
+
+**Schema:** existing `orders` / `order_lines` from `0001`. Migration `0003_order_line_constraints` adds `CHECK (qty_received <= qty_ordered)` and `UNIQUE (workspace_id, order_id, product_id)`.
+
+**Lifecycle:** create → `open`; receipts accumulate `qty_received` and append `receipt` ledger rows in one transaction; order becomes `delivered` when fully received (or `complete=true` with all lines filled) and then requires `actual_delivery_date` (default today); `cancel` only while `open` and with zero receipts.
+
+**Partial delivery:** multiple receipt posts allowed while outstanding > 0. Over-receipt → `409` `receipt_exceeds_ordered`.
+
+**Reliability:** `GET /api/v1/vendors/{id}/delivery-performance` returns per-delivered-order observations (lead time, lateness, on-time) plus aggregates. `evidence_status` is `insufficient` when delivered_order_count < 5, else `sufficient`. Aggregates are null only when count is 0. No single opaque “score” is invented from sparse data.
+
+**Out of scope:** purchase workflows, reversing receipts, editing delivered history, linking reliability into the risk engine (Stage 8+).
+
+## D-024 — PostgreSQL job queue and worker process
+
+**Status:** Accepted. **Date:** 2026-12-07.
+
+Stage 7 implements background jobs without Redis, Celery, or a message broker. The existing `jobs` table is the source of truth. Claiming uses `FOR UPDATE SKIP LOCKED` ordered by `priority` ascending then `run_at`.
+
+**Schema additions (`0004_jobs_worker_columns`):** `max_attempts`, `priority` (lower runs first; default 100), `started_at`, `completed_at`, status value `cancelled`. `dedupe_key` remains uniquely constrained among `pending`/`running` rows.
+
+**Lifecycle:** enqueue → `pending`; claim → `running` (increments `attempts`); success → `succeeded`; transient failure → `pending` with backoff on `run_at` until `attempts >= max_attempts` then `failed`; `PermanentJobError` → `failed` immediately; cancel only from `pending` → `cancelled`. Abandoned `running` rows with stale `locked_at` return to `pending`.
+
+**Handlers:** allowlisted registry only. Stage 7 ships `system.ping`; Stage 8 adds `risk.recalculate_product`. Unknown types and invalid payloads are rejected at enqueue. Handlers must be idempotent; the worker rolls back the handler session on failure so partial writes do not commit.
+
+**Security:** no business-user enqueue/cancel HTTP API. `GET /ops/jobs` requires `OPS_TOKEN` via `X-Ops-Token`; when unset, the route returns `404`. Tenant jobs require `workspace_id`; tenant dedupe keys must include the workspace id (D-006). Logs carry `job_id` / `request_id` and must not embed secrets in payloads.
+
+**Worker:** `python -m supplymind.worker` or console script `supplymind-worker`. Settings: `JOB_MAX_ATTEMPTS`, `JOB_DEFAULT_PRIORITY`, `JOB_RETRY_BASE_SECONDS`, `JOB_RETRY_MAX_SECONDS`, `JOB_POLL_INTERVAL_SECONDS`, `JOB_LOCK_TIMEOUT_SECONDS`, `JOB_BATCH_SIZE`, `OPS_TOKEN`.
+
+## D-025 — Baseline risk engine (`baseline-1.0.0`)
+
+**Status:** Accepted. **Date:** 2026-12-09.
+
+Stage 8 implements master-prompt Section 10 layers 1–2 (deterministic + statistical). Formulas live in `docs/RISK_ENGINE.md` and `modules/risk/`. Dependencies added: `numpy`, `scipy` (normal CDF).
+
+**Outputs:** `risk_snapshots` with nullable `stockout_probability` when evidence is insufficient (`n_covered < 14` or missing primary vendor/lead). Band edges come from workspace `alert_thresholds` (defaults 0.25/0.50/0.80) and are **not** calibrated truth. Confidence follows Section 10.6; vendor `n < 5` caps confidence at medium. `inputs_hash` prevents duplicate snapshots.
+
+**Arrival:** open-order expected date + lateness (empirical if `n_vendor ≥ 5`, else on-time); otherwise empirical lead or `typical_lead_time_days`. Seasonality `m = 1`. Causal contributions are placeholders (`method: baseline_v1_no_shapley`).
+
+**Jobs:** `risk.recalculate_product` (workspace-required). Stock adjustments, sales commits, and order create/receipt/cancel enqueue with dedupe `{workspace_id}:risk:product:{product_id}`; enqueue failure does not fail the business mutation.
+
+**API:** `GET /risk-snapshots`, `GET|POST /products/{id}/risk[/history|/recalculate]`. No business enqueue of arbitrary jobs.
+
+**Interpretation:** `stockout_probability` is a model-based estimate under independent daily demand and a normal approximation—not a calibrated real-world frequency. UI guidance (percentage only when confidence ≥ medium) is documented for later frontend work.

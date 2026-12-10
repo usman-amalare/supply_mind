@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
+job_id_var: ContextVar[str] = ContextVar("job_id", default="-")
 
 
 class JsonLogFormatter(logging.Formatter):
@@ -18,6 +19,7 @@ class JsonLogFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
             "request_id": request_id_var.get(),
+            "job_id": job_id_var.get(),
         }
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)

@@ -1,4 +1,1 @@
-"""Onboarding workflow. Not implemented.
-
-The step is stored on workspaces.onboarding_step. There is no separate onboarding table.
-"""
+"""Guided onboarding for company profile, catalog readiness, and risk factors."""

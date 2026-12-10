@@ -1,17 +1,26 @@
-"""Workspace writes expose company name and notification prefs only.
-
-Risk-engine fields stay at their schema defaults and are not part of this API.
-"""
+"""Workspace company profile, notification prefs, and risk-factor selection."""
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Self
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from supplymind.db.enums import RiskFactor
 
 
 class WorkspacePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    name: str = Field(min_length=1, max_length=200)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    industry: str | None = Field(default=None, max_length=120)
+    size_band: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("At least one field is required")
+        return self
 
 
 class NotificationPrefs(BaseModel):
@@ -23,9 +32,17 @@ class NotificationPrefs(BaseModel):
 
 class WorkspaceSettingsView(BaseModel):
     notification_prefs: NotificationPrefs
+    enabled_risk_factors: list[RiskFactor]
 
 
 class WorkspaceSettingsPatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    notification_prefs: NotificationPrefs
+    notification_prefs: NotificationPrefs | None = None
+    enabled_risk_factors: list[RiskFactor] | None = None
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("At least one field is required")
+        return self

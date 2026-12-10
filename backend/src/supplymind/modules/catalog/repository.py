@@ -94,13 +94,19 @@ class CatalogRepository(TenantRepository):
             statement = statement.where(Product.archived_at.is_(None))
         return self._session.scalar(statement)
 
-    def get_product_by_lower_sku(self, sku: str) -> Product | None:
-        return self._session.scalar(
-            select(Product).where(
-                Product.workspace_id == self.workspace_id,
-                func.lower(Product.sku) == sku.casefold(),
-            )
+    def get_product_by_lower_sku(
+        self,
+        sku: str,
+        *,
+        include_archived: bool = True,
+    ) -> Product | None:
+        statement = select(Product).where(
+            Product.workspace_id == self.workspace_id,
+            func.lower(Product.sku) == sku.casefold(),
         )
+        if not include_archived:
+            statement = statement.where(Product.archived_at.is_(None))
+        return self._session.scalar(statement)
 
     def list_products(
         self,
@@ -180,3 +186,35 @@ class CatalogRepository(TenantRepository):
 
     def archive_product(self, product: Product, when: datetime) -> None:
         product.archived_at = when
+
+    def count_active_vendors(self) -> int:
+        return int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(Vendor)
+                .where(
+                    Vendor.workspace_id == self.workspace_id,
+                    Vendor.archived_at.is_(None),
+                )
+            )
+            or 0
+        )
+
+    def count_active_products_with_primary(self) -> int:
+        return int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(Product)
+                .join(
+                    ProductVendor,
+                    (ProductVendor.workspace_id == Product.workspace_id)
+                    & (ProductVendor.product_id == Product.id)
+                    & (ProductVendor.role == VendorRole.PRIMARY),
+                )
+                .where(
+                    Product.workspace_id == self.workspace_id,
+                    Product.archived_at.is_(None),
+                )
+            )
+            or 0
+        )

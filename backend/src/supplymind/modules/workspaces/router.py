@@ -42,7 +42,7 @@ def update_workspace(
     auth: Auth,
     db: Db,
 ) -> WorkspaceView:
-    return _service(request, auth, db).rename(body.name)
+    return _service(request, auth, db).update_workspace(body)
 
 
 @router.get(
@@ -69,4 +69,4 @@ def update_workspace_settings(
     auth: Auth,
     db: Db,
 ) -> WorkspaceSettingsView:
-    return _service(request, auth, db).replace_notification_prefs(body.notification_prefs)
+    return _service(request, auth, db).update_settings(body)

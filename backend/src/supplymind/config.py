@@ -74,6 +74,16 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_from: str | None = None
     smtp_use_tls: bool = False
+    # Stage 7 worker (ASSUMED names; PostgreSQL remains the queue).
+    job_max_attempts: int = Field(default=5, ge=1, le=100)
+    job_default_priority: int = Field(default=100)
+    job_retry_base_seconds: float = Field(default=5.0, gt=0)
+    job_retry_max_seconds: float = Field(default=3600.0, gt=0)
+    job_poll_interval_seconds: float = Field(default=1.0, gt=0)
+    job_lock_timeout_seconds: float = Field(default=300.0, gt=0)
+    job_batch_size: int = Field(default=5, ge=1, le=100)
+    # Empty disables /ops/jobs. When set, require header X-Ops-Token.
+    ops_token: SecretStr | None = None
 
     @field_validator(
         "openai_model",
@@ -91,6 +101,7 @@ class Settings(BaseSettings):
     @field_validator(
         "openai_api_key",
         "smtp_password",
+        "ops_token",
         "openai_price_input_per_m",
         "openai_price_output_per_m",
         "ai_monthly_token_cap",

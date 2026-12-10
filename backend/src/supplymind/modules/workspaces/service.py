@@ -1,4 +1,4 @@
-"""Current-workspace reads and the narrow settings surface."""
+"""Current-workspace company profile and settings surface."""
 
 from __future__ import annotations
 
@@ -9,16 +9,27 @@ from sqlalchemy.orm import Session
 
 from supplymind.core.errors import AppError
 from supplymind.core.tenancy import TenantContext
+from supplymind.db.enums import RiskFactor
 from supplymind.modules.audit.repository import AuditRepository
+from supplymind.modules.catalog.values import optional_text, required_text
 from supplymind.modules.identity.emails import normalize_email
 from supplymind.modules.identity.schemas import WorkspaceView
+from supplymind.modules.workspaces.models import Workspace
 from supplymind.modules.workspaces.repository import WorkspaceRepository
 from supplymind.modules.workspaces.schemas import (
     NotificationPrefs,
+    WorkspacePatch,
+    WorkspaceSettingsPatch,
     WorkspaceSettingsView,
 )
 
 _NOT_FOUND = AppError("not_found", "Resource not found.", status_code=404)
+
+_RISK_ORDER = (
+    RiskFactor.VENDOR_RELIABILITY,
+    RiskFactor.FX_RATE,
+    RiskFactor.SEASONALITY,
+)
 
 
 class WorkspaceService:
@@ -41,83 +52,169 @@ class WorkspaceService:
         workspace = self._repo.get_workspace()
         if workspace is None:
             raise _NOT_FOUND
-        return WorkspaceView(
-            id=workspace.id,
-            name=workspace.name,
-            industry=workspace.industry,
-            size_band=workspace.size_band,
-            timezone=workspace.timezone,
-            currency=workspace.currency,
-            onboarding_step=workspace.onboarding_step.value,
-            onboarding_completed_at=workspace.onboarding_completed_at,
-        )
+        return _workspace_view(workspace)
 
-    def rename(self, name: str) -> WorkspaceView:
-        cleaned = name.strip()
-        if not cleaned or len(cleaned) > 200:
-            raise AppError(
-                "validation_error",
-                "Request validation failed",
-                status_code=422,
-                details={"field": "name"},
-            )
+    def update_workspace(self, body: WorkspacePatch) -> WorkspaceView:
         workspace = self._repo.get_workspace()
         if workspace is None:
             raise _NOT_FOUND
-        previous = workspace.name
-        workspace.name = cleaned
+        before: dict[str, object] = {
+            "name": workspace.name,
+            "industry": workspace.industry,
+            "size_band": workspace.size_band,
+        }
+        if "name" in body.model_fields_set:
+            if body.name is None:
+                raise AppError(
+                    "validation_error",
+                    "Request validation failed",
+                    status_code=422,
+                    details={"field": "name"},
+                )
+            try:
+                workspace.name = required_text(body.name, 200)
+            except ValueError as exc:
+                raise AppError(
+                    "validation_error",
+                    "Request validation failed",
+                    status_code=422,
+                    details={"field": "name"},
+                ) from exc
+        if "industry" in body.model_fields_set:
+            try:
+                workspace.industry = optional_text(body.industry, 120)
+            except ValueError as exc:
+                raise AppError(
+                    "validation_error",
+                    "Request validation failed",
+                    status_code=422,
+                    details={"field": "industry"},
+                ) from exc
+        if "size_band" in body.model_fields_set:
+            try:
+                workspace.size_band = optional_text(body.size_band, 64)
+            except ValueError as exc:
+                raise AppError(
+                    "validation_error",
+                    "Request validation failed",
+                    status_code=422,
+                    details={"field": "size_band"},
+                ) from exc
+        after: dict[str, object] = {
+            "name": workspace.name,
+            "industry": workspace.industry,
+            "size_band": workspace.size_band,
+        }
         self._audit.append(
             workspace_id=self._tenant.workspace_id,
             actor=str(self._actor_id),
             action="workspace_updated",
             entity_type="workspace",
             entity_id=workspace.id,
-            before={"name": previous},
-            after={"name": cleaned},
+            before=before,
+            after=after,
             request_id=self._request_id,
         )
         self._session.commit()
         return self.get_workspace()
 
     def get_settings(self) -> WorkspaceSettingsView:
-        return WorkspaceSettingsView(notification_prefs=self._prefs_or_404())
+        row = self._repo.get_settings()
+        if row is None:
+            raise _NOT_FOUND
+        return WorkspaceSettingsView(
+            notification_prefs=_read_prefs(row.notification_prefs),
+            enabled_risk_factors=_read_risk_factors(row.enabled_risk_factors),
+        )
 
-    def replace_notification_prefs(self, prefs: NotificationPrefs) -> WorkspaceSettingsView:
-        emails = _recipients(prefs.recipient_emails)
+    def update_settings(self, body: WorkspaceSettingsPatch) -> WorkspaceSettingsView:
         current = self._repo.get_settings()
         if current is None:
             raise _NOT_FOUND
-        previous = _read_prefs(current.notification_prefs)
-        stored = {"recipient_emails": emails, "cooldown_hours": prefs.cooldown_hours}
-        updated = self._repo.replace_notification_prefs(stored)
-        if updated is None:
-            raise _NOT_FOUND
+        before = {
+            "recipient_emails": _read_prefs(current.notification_prefs).recipient_emails,
+            "cooldown_hours": _read_prefs(current.notification_prefs).cooldown_hours,
+            "enabled_risk_factors": [
+                item.value for item in _read_risk_factors(current.enabled_risk_factors)
+            ],
+        }
+        after = dict(before)
+        if "notification_prefs" in body.model_fields_set:
+            if body.notification_prefs is None:
+                raise AppError(
+                    "validation_error",
+                    "Request validation failed",
+                    status_code=422,
+                    details={"field": "notification_prefs"},
+                )
+            emails = _recipients(body.notification_prefs.recipient_emails)
+            stored = {
+                "recipient_emails": emails,
+                "cooldown_hours": body.notification_prefs.cooldown_hours,
+            }
+            updated = self._repo.replace_notification_prefs(stored)
+            if updated is None:
+                raise _NOT_FOUND
+            after["recipient_emails"] = emails
+            after["cooldown_hours"] = body.notification_prefs.cooldown_hours
+        if "enabled_risk_factors" in body.model_fields_set:
+            if body.enabled_risk_factors is None:
+                raise AppError(
+                    "validation_error",
+                    "Request validation failed",
+                    status_code=422,
+                    details={"field": "enabled_risk_factors"},
+                )
+            factors = _normalize_risk_factors(body.enabled_risk_factors)
+            factor_values = [item.value for item in factors]
+            updated = self._repo.replace_enabled_risk_factors(factor_values)
+            if updated is None:
+                raise _NOT_FOUND
+            after["enabled_risk_factors"] = factor_values
         self._audit.append(
             workspace_id=self._tenant.workspace_id,
             actor=str(self._actor_id),
             action="workspace_settings_updated",
             entity_type="workspace_settings",
-            entity_id=updated.id,
-            before={
-                "recipient_emails": previous.recipient_emails,
-                "cooldown_hours": previous.cooldown_hours,
-            },
-            after={"recipient_emails": emails, "cooldown_hours": prefs.cooldown_hours},
+            entity_id=current.id,
+            before=before,
+            after=after,
             request_id=self._request_id,
         )
         self._session.commit()
-        return WorkspaceSettingsView(
-            notification_prefs=NotificationPrefs(
-                recipient_emails=emails,
-                cooldown_hours=prefs.cooldown_hours,
-            )
-        )
+        return self.get_settings()
 
-    def _prefs_or_404(self) -> NotificationPrefs:
-        row = self._repo.get_settings()
-        if row is None:
+
+def _workspace_view(workspace: Workspace) -> WorkspaceView:
+    return WorkspaceView(
+        id=workspace.id,
+        name=workspace.name,
+        industry=workspace.industry,
+        size_band=workspace.size_band,
+        timezone=workspace.timezone,
+        currency=workspace.currency,
+        onboarding_step=workspace.onboarding_step.value,
+        onboarding_completed_at=workspace.onboarding_completed_at,
+    )
+
+
+def _normalize_risk_factors(values: list[RiskFactor]) -> list[RiskFactor]:
+    selected = set(values)
+    return [factor for factor in _RISK_ORDER if factor in selected]
+
+
+def _read_risk_factors(raw: object) -> list[RiskFactor]:
+    if not isinstance(raw, list):
+        raise _NOT_FOUND
+    selected: set[RiskFactor] = set()
+    for item in raw:
+        if not isinstance(item, str):
             raise _NOT_FOUND
-        return _read_prefs(row.notification_prefs)
+        try:
+            selected.add(RiskFactor(item))
+        except ValueError as exc:
+            raise _NOT_FOUND from exc
+    return [factor for factor in _RISK_ORDER if factor in selected]
 
 
 def _recipients(values: list[str]) -> list[str]:

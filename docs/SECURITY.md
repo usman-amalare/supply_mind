@@ -34,9 +34,9 @@ A workspace is the tenant. The id is loaded from the authenticated user's owner 
 
 A user with no membership, or with more than one, is denied. Settings for the caller's workspace are the only settings these routes can read or change. This is application-layer tenancy. PostgreSQL row-level security is not enabled.
 
-Catalog vendors, products, and product–vendor links are isolated in Stage 3. Stock adjustments and product stock summaries are isolated in Stage 4. Foreign ids return `404`. List endpoints never mix workspaces. Soft archive keeps rows; archived SKUs stay reserved by the case-insensitive unique index. Adjustments on archived products are refused with the same `404`.
+Catalog vendors, products, and product–vendor links are isolated in Stage 3. Stock adjustments and product stock summaries are isolated in Stage 4. Onboarding status and advance are isolated to the session workspace (D-020). Sales imports and product sales reads are isolated in Stage 5 (D-021). Foreign ids return `404`. List endpoints never mix workspaces. Soft archive keeps rows; archived SKUs stay reserved by the case-insensitive unique index. Adjustments on archived products are refused with the same `404`.
 
-Section 9 also requires an isolation test for every later resource type: orders, imports, sales, alerts, snapshots, explanations, usage, and notifications. Those routes do not exist yet. `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
+Section 9 also requires an isolation test for every later resource type. Orders and risk snapshots are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`). Remaining: alerts, explanations, usage, and notifications. `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
 
 ## Password reset and email
 
@@ -46,7 +46,9 @@ No email is sent. The token is returned only to a delivery method the HTTP layer
 
 ## Audit
 
-Sign-in, logout, revoke-all, registration, password reset, settings changes, catalog create/update/archive/link changes, and successful stock adjustments append to `audit_log`. Stock audit rows record actor, workspace, product balance before/after, delta, reason, and optional `source_ref`. Failed login rows do not store the submitted email or password. The audit table is append-only for `UPDATE` and `DELETE`. `TRUNCATE` by the table owner is still not blocked.
+Sign-in, logout, revoke-all, registration, password reset, settings changes, catalog create/update/archive/link changes, successful stock adjustments, onboarding advances, and sales import upload/commit append to `audit_log`. Stock audit rows record actor, workspace, product balance before/after, delta, reason, and optional `source_ref`. Failed login rows do not store the submitted email or password. The audit table is append-only for `UPDATE` and `DELETE`. `TRUNCATE` by the table owner is still not blocked.
+
+CSV uploads are size-capped, extension-checked, UTF-8 decoded, and hashed (`file_sha256`). Cell values that begin with `= + - @` are neutralized with a leading `'` before staging. Uploaded file bytes are not retained after parse; only staged row JSON remains.
 
 ## Stock ledger
 
@@ -54,7 +56,7 @@ Sign-in, logout, revoke-all, registration, password reset, settings changes, cat
 
 ## Rate limiting and addresses
 
-The limiter is in-memory and per process. It is applied to signup, login, and password reset. CSV upload and model calls are not routes yet. The key uses the socket address, which is wrong behind a proxy until the proxy is configured to pass a trusted client address. `X-Forwarded-For` is not trusted.
+The limiter is in-memory and per process. It is applied to signup, login, password reset, and CSV upload. Model-call limits are not routes yet. The key uses the socket address, which is wrong behind a proxy until the proxy is configured to pass a trusted client address. `X-Forwarded-For` is not trusted.
 
 ## Headers
 

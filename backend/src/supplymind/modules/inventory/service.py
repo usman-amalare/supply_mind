@@ -76,15 +76,25 @@ class InventoryService:
         self._repo.append(row)
         return row
 
-    def create_adjustment(
+    def apply_delta_uncommitted(
         self,
         product_id: UUID,
-        body: StockAdjustmentCreate,
-    ) -> StockAdjustmentView:
-        reason = StockReason(body.reason)
-        delta = _signed_delta(body.delta, body.reason)
-        note = _note(body.note)
-        source_ref = _source_ref(body.source_ref)
+        *,
+        delta: Decimal,
+        reason: StockReason,
+        note: str | None = None,
+        source_ref: str | None = None,
+        audit: bool = True,
+    ) -> StockAdjustment:
+        """Apply a pre-validated signed delta without committing. Caller owns the transaction."""
+        if reason == StockReason.INITIAL:
+            raise AppError(
+                "invalid_adjustment",
+                "Initial stock is only set when a product is created.",
+                status_code=422,
+            )
+        note_value = _note(note)
+        source_value = _source_ref(source_ref)
         product = self._repo.get_product_for_update(product_id)
         if product is None or product.archived_at is not None:
             raise _NOT_FOUND
@@ -103,20 +113,20 @@ class InventoryService:
                 status_code=409,
                 details={"current_stock": str(previous), "delta": str(delta)},
             )
-        try:
-            self._repo.set_product_stock(product, resulting)
-            row = StockAdjustment(
-                id=new_id(),
-                product_id=product.id,
-                delta=delta,
-                reason=reason,
-                note=note,
-                actor_user_id=self._actor_id,
-                balance_after=resulting,
-                source_ref=source_ref,
-            )
-            self._repo.append(row)
-            self._session.flush()
+        self._repo.set_product_stock(product, resulting)
+        row = StockAdjustment(
+            id=new_id(),
+            product_id=product.id,
+            delta=delta,
+            reason=reason,
+            note=note_value,
+            actor_user_id=self._actor_id,
+            balance_after=resulting,
+            source_ref=source_value,
+        )
+        self._repo.append(row)
+        self._session.flush()
+        if audit:
             self._audit.append(
                 workspace_id=self._tenant.workspace_id,
                 actor=str(self._actor_id),
@@ -128,9 +138,26 @@ class InventoryService:
                     "current_stock": str(resulting),
                     "delta": str(delta),
                     "reason": reason.value,
-                    "source_ref": source_ref,
+                    "source_ref": source_value,
                 },
                 request_id=self._request_id,
+            )
+        return row
+
+    def create_adjustment(
+        self,
+        product_id: UUID,
+        body: StockAdjustmentCreate,
+    ) -> StockAdjustmentView:
+        reason = StockReason(body.reason)
+        delta = _signed_delta(body.delta, body.reason)
+        try:
+            row = self.apply_delta_uncommitted(
+                product_id,
+                delta=delta,
+                reason=reason,
+                note=body.note,
+                source_ref=body.source_ref,
             )
             self._session.commit()
         except IntegrityError:

@@ -1,1 +1,1 @@
-"""Sales history and CSV import staging. The importer is not implemented."""
+"""Sales history and CSV import staging."""

@@ -93,16 +93,62 @@ Product create always writes one `initial` ledger row with the opening quantity 
 
 **Not acceptance of this stage:** orders, sales import, restore-from-archive, automatic repair of mismatched balances, or a general request-idempotency framework for adjustments.
 
+## Stage 4.5 — Business onboarding and company profile
+
+**Status:** Implemented. **Date:** 2026-12-07.
+
+Completes the PRD onboarding gap left after Stages 2–4: company profile fields on `PATCH /workspace`, `enabled_risk_factors` on workspace settings, and `GET|POST /api/v1/onboarding[/advance]` with §4.3 step order and gates (D-020). No Alembic revision. Currency/timezone remain registration defaults on this surface. Sales CSV remains optional at the `sales_history` step until Stage 5.
+
+**Evidence:** `docs/API.md`, D-020, and the Stage 4.5 command log. Before these changes, `uv run pytest` was **113 passed**. After them, **117 passed**.
+
+**Not acceptance of this stage:** orders, sales CSV import, risk engine, or frontend wizard screens.
+
+## Stage 5 — Sales history CSV import
+
+**Status:** Implemented. **Date:** 2026-12-07.
+
+Operator roadmap Stage 5 (sales before orders; D-021). Multipart CSV upload parses into staged rows, commit writes `sales_daily` + `sales_coverage`, optional `sale_deduction` stock updates default off. Duplicate file hash and product/date policies enforced. Dependency `python-multipart` added (D-022). No Alembic revision.
+
+**Evidence:** `docs/API.md`, D-021, D-022, and the Stage 5 command log. Before these changes (with Stage 4.5 uncommitted in tree), `uv run pytest` baseline for the combined session was **117 passed** after 4.5 verification. After Stage 5, **123 passed**.
+
+**Not acceptance of this stage:** orders/delivery, risk engine, non-ISO date formats, or frontend import UI.
+
+## Stage 6 — Orders, delivery receipts, and vendor delivery performance
+
+**Status:** Implemented. **Date:** 2026-12-07.
+
+Records vendor orders and partial/full receipts for delivery-performance measurement (D-023). Receipts append `receipt` ledger rows and update `qty_received` in one transaction. Delivered orders require `actual_delivery_date`. Cancel only when open with zero receipts. Vendor delivery-performance exposes transparent observations; aggregates are labelled `insufficient` until ≥5 delivered orders. Migration `0003_order_line_constraints`. D-021 replace+deduct compensating ledger entries verified in the same session.
+
+**Evidence:** `docs/API.md`, D-021 (updated), D-023, and the Stage 6 command log. Before Stage 6 in this session, `uv run pytest` was **123 passed** (Stages 0–5). After D-021 fix + Stage 6, **129 passed** (final count recorded in the command log).
+
+**Not acceptance of this stage:** procurement workflows, receipt reversal, risk-engine use of reliability, or frontend screens.
+
+## Stage 7 — Job queue and worker process
+
+**Status:** Implemented. **Date:** 2026-12-07.
+
+PostgreSQL `jobs` table remains the queue (no Redis/Celery). Worker claims with `SELECT … FOR UPDATE SKIP LOCKED`, dispatches allowlisted handlers, retries with exponential backoff, recovers abandoned locks, and shuts down gracefully. Migration `0004_jobs_worker_columns` adds `max_attempts`, `priority`, `started_at`, `completed_at`, and status `cancelled`. Enqueue is code-only (`JobService`); `GET /ops/jobs` is ops-token gated outside `/api/v1`. Built-in handler: `system.ping` only. See D-024.
+
+**Evidence:** `docs/API.md`, D-024, and the Stage 7 command log. Before Stage 7, `uv run pytest` was **129 passed**. After Stage 7, count recorded in the command log.
+
+**Not acceptance of this stage:** risk/FX/email/explanation jobs, Super Admin UI, or a distributed scheduler beyond in-worker polling.
+
+## Stage 8 — Deterministic baseline risk engine
+
+**Status:** Implemented. **Date:** 2026-12-09.
+
+`docs/RISK_ENGINE.md` documents Section 10 demand, arrival, stock-out probability, confidence, and bands. Engine version `baseline-1.0.0` persists `risk_snapshots` (existing schema; no new migration). Seasonality multiplier `m = 1`. Causal Shapley contributions deferred. Job type `risk.recalculate_product` is registered; stock/sales/order mutations enqueue deduped recalcs without failing the business path. Explicit `POST …/risk/recalculate` assesses synchronously. Independent oracle module verifies Section 10.4 numerics in unit tests. See D-025.
+
+**Evidence:** `docs/RISK_ENGINE.md`, `docs/API.md`, D-025, and the Stage 8 command log.
+
+**Not acceptance of this stage:** alerts lifecycle, seasonality/FX, causal layer, explanations, or backtest harness claims of predictive accuracy.
+
 ## Later stages (Proposed, reconstructed)
 
 Do not start a stage until the previous one's acceptance criteria are recorded as passed.
 
 | Stage | Objective | Prerequisites |
 |---|---|---|
-| 5 | Orders, delivery, receipt adjustments, vendor lead-time inputs | Stage 4 |
-| 6 | Sales CSV upload, preview, commit, coverage, optional stock deduction defaulting off | Stage 4 |
-| 7 | Job queue and worker process | Stage 1 schema; needed before async risk, mail, and explanations |
-| 8 | `docs/RISK_ENGINE.md` and the deterministic baseline engine, with an independent oracle of the Section 10.4 formula | Stages 4 and 5; sales data optional and labelled when missing |
 | 9 | Seasonality calendar with cited dates, and FX. Live-verify at least two rate sources or keep manual entry and mark auto-update blocked | Stage 8 |
 | 10 | Causal layer on networkx. Evaluate dowhy/pgmpy only if a measured gain is shown. No default β | Stages 8 and 9 |
 | 11 | Alert lifecycle, dedupe, hysteresis, cooldown | Stage 8, jobs for async paths |
@@ -131,13 +177,17 @@ The product brief's pilot (3–5 businesses for 4 weeks) and the "Naira rate upd
 - Vendor and product restore-from-archive is not implemented.
 - Stock `source_ref` is not an idempotency key; only one `initial` per product is enforced (D-019).
 - Detected ledger `mismatch` is reported, not auto-repaired.
-- The Section 9 isolation suite for orders, imports, sales, alerts, snapshots, explanations, usage, and notifications waits for those routes. Settings, vendors, products, product–vendor links, stock adjustments, and stock summary are covered.
+- Workspace currency/timezone are not editable via the company-profile API (D-020).
+- Sales import `replace` without `deduct_from_stock` does not reverse a prior stock deduction (D-021).
+- The Section 9 isolation suite for alerts, explanations, usage, and notifications waits for those routes. Settings, vendors, products, product–vendor links, stock, onboarding, sales imports, orders, and risk snapshots are covered.
+- Order receipt reversal / editing delivered history is not implemented (D-023).
+- Seasonality, FX, and causal Shapley contributions are not applied (`m = 1`; D-025).
 - Auth rate limits are in-process only and use the socket address, not a forwarded client IP.
 - `TRUNCATE` on append-only tables is not blocked (D-011).
 
 ## Next valid stage
 
-Stage 5 — orders, delivery, receipt adjustments, vendor lead-time inputs. Do not start frontend screens. New tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
+Stage 9 — seasonality calendar with cited dates, and FX provider evaluation. Do not start frontend screens. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
 
 ## Command log
 
@@ -213,3 +263,67 @@ Commands were run from `backend/` unless noted. GNU `make` is still not installe
 - From the repository root: `docker compose -f deploy/dev/compose.yml config --quiet` and the same for `deploy/test/compose.yml` — exit 0.
 
 The Starlette `TestClient` / `httpx` deprecation warning remains. No dependency was added for Stage 4.
+
+### Measured 2026-12-07 — Stage 4.5 (onboarding)
+
+Commands were run from `backend/` unless noted. Docker Desktop was started in this session after `com.docker.service` was Stopped; integration tests then used Testcontainers PostgreSQL 16.
+
+- Before onboarding changes: `uv run pytest` — exit 0. **113 passed**, 1 warning, 30.43s.
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0 (98 files already formatted).
+- `uv run mypy` — exit 0 (`Success: no issues found in 76 source files`).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0.
+- `uv run pip-audit` — exit 1. Reported known vulnerabilities in transitive packages `filelock` 4.2.4 and `opentelemetry-api` 1.45.1 (via Testcontainers/dev tooling). Not upgraded in this stage; recorded as an outstanding dependency finding.
+- `uv run pytest` — exit 0. **117 passed**, 1 warning, 28.20s. No Alembic revision was added. `0001` / `0002` were not edited.
+
+### Measured 2026-12-07 — Stage 5 (sales import)
+
+Commands were run from `backend/`. Stage 4.5 remained uncommitted in the working tree and was re-verified first (`test_onboarding` + auth route guard: **7 passed**).
+
+- `uv add python-multipart` — exit 0. Locked `python-multipart==0.0.34` (D-022).
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0.
+- `uv run mypy` — exit 0 (`81` source files).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0.
+- `uv run pip-audit` — exit 1. Same transitive `filelock` / `opentelemetry-api` findings as Stage 4.5.
+- `uv run pytest` — exit 0. **123 passed**, 1 warning, 29.66s. No Alembic revision. Includes sales upload/commit/coverage/isolation and Stages 0–4.5.
+- From the repository root: `docker compose -f deploy/dev/compose.yml config --quiet` and `deploy/test/compose.yml` — not re-run in the final sales pass; prior session exit 0.
+
+### Measured 2026-12-07 — D-021 resolve + Stage 6 (orders)
+
+Commands were run from `backend/` unless noted. Stage 4.5 and Stage 5 work remained uncommitted in the working tree and was re-verified.
+
+- Baseline reproduce: prior Stage 5 suite **123 passed** (Measured earlier this session).
+- D-021: `replace` + `deduct_from_stock` now appends compensating `correction` then new `sale_deduction` (append-only). Integration coverage in `test_sales_replace_deduct_reverses_prior_and_applies_new`.
+- Dependency upgrades (transitive CVE remediation, not blind major bumps): `filelock` 4.2.4 → **4.3.3** (via `pip-audit` → `cachecontrol[filecache]`); `opentelemetry-api` 1.45.1 → **1.46.1** (via `fastapi`).
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0.
+- `uv run mypy` — exit 0 (`85` source files after Stage 6).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0.
+- `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped (not on PyPI).
+- From the repository root: `docker compose -f deploy/dev/compose.yml config --quiet` and `deploy/test/compose.yml` — exit 0.
+- `uv run pytest` — exit 0. **129 passed**, 2 warnings, 106.11s. Includes D-021 replace+deduct ledger test, Stage 6 orders/receipts/cancel/isolation/delivery-performance (including ≥5 sufficiency), and Stages 0–5. Migration `0003_order_line_constraints` exercised via Testcontainers schema suite.
+
+### Measured 2026-12-07 — Stage 7 (job queue and worker)
+
+Commands were run from `backend/` unless noted. Stages 4.5–6 remained uncommitted in the working tree.
+
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0.
+- `uv run mypy` — exit 0 (`94` source files).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0.
+- `uv run pip-audit` — exit 0. `No known vulnerabilities found`.
+- From the repository root: `docker compose -f deploy/dev/compose.yml config --quiet` — exit 0.
+- `uv run pytest` — exit 0. **142 passed**, 2 warnings, 109.67s. Includes job enqueue/claim/concurrency/retry/abandon/shutdown/ops-token/tenant scoping and Stages 0–6. Migration `0004_jobs_worker_columns` included in schema upgrade/downgrade coverage.
+
+### Measured 2026-12-09 — Stage 8 (baseline risk engine)
+
+Commands were run from `backend/` unless noted. Stages 4.5–7 remained uncommitted in the working tree. Docker Desktop was started for Testcontainers.
+
+- `uv add numpy scipy` — exit 0 (`numpy==2.5.5`, `scipy==1.18.1`).
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0.
+- `uv run mypy` — exit 0 (`108` source files).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0.
+- `uv run pip-audit` — exit 0. `No known vulnerabilities found`.
+- `uv run pytest` — exit 0. **167 passed**, 2 warnings, 128.18s. Includes ≥20 hand-checked unit scenarios + independent oracle, risk API/persistence/job enqueue/isolation, and Stages 0–7. No new Alembic revision (existing `risk_snapshots` table).

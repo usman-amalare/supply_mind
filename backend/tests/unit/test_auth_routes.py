@@ -14,6 +14,34 @@ ISOLATION_TESTS = {
     ("PATCH", "/api/v1/workspace"): "test_workspace_body_cannot_switch_tenant",
     ("GET", "/api/v1/workspace/settings"): "test_settings_are_isolated_between_workspaces",
     ("PATCH", "/api/v1/workspace/settings"): "test_settings_patch_cannot_change_another_workspace",
+    ("GET", "/api/v1/onboarding"): "test_onboarding_isolation_and_csrf",
+    ("POST", "/api/v1/onboarding/advance"): "test_onboarding_isolation_and_csrf",
+    ("POST", "/api/v1/sales-imports"): "test_sales_routes_are_isolated",
+    ("GET", "/api/v1/sales-imports"): "test_sales_list_query_cannot_switch_tenant",
+    ("GET", "/api/v1/sales-imports/{import_id}"): "test_sales_routes_are_isolated",
+    ("GET", "/api/v1/sales-imports/{import_id}/rows"): "test_sales_routes_are_isolated",
+    ("POST", "/api/v1/sales-imports/{import_id}/commit"): "test_sales_routes_are_isolated",
+    ("GET", "/api/v1/products/{product_id}/sales-daily"): "test_sales_routes_are_isolated",
+    ("GET", "/api/v1/products/{product_id}/sales-coverage"): "test_sales_routes_are_isolated",
+    ("POST", "/api/v1/orders"): "test_orders_are_isolated",
+    ("GET", "/api/v1/orders"): "test_orders_are_isolated",
+    ("GET", "/api/v1/orders/{order_id}"): "test_orders_are_isolated",
+    ("POST", "/api/v1/orders/{order_id}/receipts"): "test_orders_are_isolated",
+    ("POST", "/api/v1/orders/{order_id}/cancel"): "test_orders_are_isolated",
+    (
+        "GET",
+        "/api/v1/vendors/{vendor_id}/delivery-performance",
+    ): "test_orders_are_isolated",
+    ("GET", "/api/v1/risk-snapshots"): "test_risk_routes_are_isolated",
+    ("GET", "/api/v1/products/{product_id}/risk"): "test_risk_routes_are_isolated",
+    (
+        "GET",
+        "/api/v1/products/{product_id}/risk/history",
+    ): "test_risk_routes_are_isolated",
+    (
+        "POST",
+        "/api/v1/products/{product_id}/risk/recalculate",
+    ): "test_risk_routes_are_isolated",
     ("GET", "/api/v1/vendors"): "test_vendors_list_cannot_see_other_workspace",
     ("POST", "/api/v1/vendors"): "test_catalog_create_rejects_foreign_workspace_id",
     ("GET", "/api/v1/vendors/{vendor_id}"): "test_vendors_list_cannot_see_other_workspace",
@@ -109,8 +137,20 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
     import tests.integration.test_catalog as catalog_tests
     import tests.integration.test_identity as identity_tests
     import tests.integration.test_inventory as inventory_tests
+    import tests.integration.test_onboarding as onboarding_tests
+    import tests.integration.test_orders as orders_tests
+    import tests.integration.test_risk as risk_tests
+    import tests.integration.test_sales as sales_tests
 
-    modules = (identity_tests, catalog_tests, inventory_tests)
+    modules = (
+        identity_tests,
+        catalog_tests,
+        inventory_tests,
+        onboarding_tests,
+        sales_tests,
+        orders_tests,
+        risk_tests,
+    )
     app = create_app(build_settings())
     api_routes = [
         (path, route) for path, route in _iter_api_routes(app) if path.startswith("/api/v1")

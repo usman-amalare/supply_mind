@@ -1,4 +1,4 @@
-.PHONY: setup lint format typecheck test test-backend test-frontend e2e migrate dev check audit
+.PHONY: setup lint format typecheck test test-backend test-frontend e2e migrate dev worker check audit
 
 setup:
 	cd backend && uv sync --all-groups
@@ -32,6 +32,9 @@ migrate:
 
 dev:
 	docker compose -f deploy/dev/compose.yml up
+
+worker:
+	cd backend && uv run python -m supplymind.worker
 
 check: lint typecheck test-backend audit
 

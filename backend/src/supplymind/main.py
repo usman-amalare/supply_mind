@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -21,7 +22,10 @@ from supplymind.core.errors import AppError, error_envelope
 from supplymind.core.logging import configure_logging, request_id_var
 from supplymind.core.middleware import RequestIdMiddleware, SecurityHeadersMiddleware
 from supplymind.core.rate_limit import InMemoryRateLimiter
-from supplymind.db.session import make_engine
+from supplymind.db.session import make_engine, make_session_factory
+from supplymind.modules.jobs.handlers import registered_job_types
+from supplymind.modules.jobs.schemas import JobQueueSummary, JobStatusCounts
+from supplymind.modules.jobs.service import JobService
 
 _logger = logging.getLogger("supplymind.errors")
 
@@ -89,6 +93,46 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
             _logger.error("readiness check failed: %s", type(exc).__name__)
             return JSONResponse(status_code=503, content={"status": "unavailable"})
         return JSONResponse(status_code=200, content={"status": "ok"})
+
+    @app.get("/ops/jobs", response_model=JobQueueSummary)
+    def ops_jobs_summary(request: Request) -> JobQueueSummary | JSONResponse:
+        """Queue depth for operators. Disabled unless OPS_TOKEN is configured."""
+        settings: Settings = request.app.state.settings
+        expected = settings.ops_token.get_secret_value() if settings.ops_token else ""
+        if not expected:
+            return JSONResponse(
+                status_code=404,
+                content=error_envelope(
+                    "not_found",
+                    "Resource not found.",
+                    _request_id(request),
+                ),
+            )
+        presented = request.headers.get("X-Ops-Token", "")
+        if not hmac.compare_digest(presented, expected):
+            return JSONResponse(
+                status_code=401,
+                content=error_envelope(
+                    "unauthenticated",
+                    "Authentication is required.",
+                    _request_id(request),
+                ),
+            )
+        factory = make_session_factory(request.app.state.engine)
+        with factory() as session:
+            summary = JobService(
+                session,
+                clock=request.app.state.clock,
+                settings=settings,
+            ).summary()
+        counts = summary["counts"]
+        if not isinstance(counts, dict):
+            raise AppError("internal_error", "Internal server error", status_code=500)
+        return JobQueueSummary(
+            counts=JobStatusCounts.model_validate(counts),
+            generated_at=str(summary["generated_at"]),
+            registered_job_types=sorted(registered_job_types()),
+        )
 
     app.include_router(api_router, prefix="/api/v1")
 

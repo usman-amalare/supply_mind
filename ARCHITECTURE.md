@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** the boundaries below are the locked design from master-prompt Sections 5–7. The backend platform through Stage 4 stock ledger is implemented. Everything else in this document is **Proposed** unless a section says **Implemented**.
+**Status:** the boundaries below are the locked design from master-prompt Sections 5–7. The backend platform through Stage 8 (baseline risk engine) is implemented. Everything else in this document is **Proposed** unless a section says **Implemented**.
 
 ## System
 
@@ -20,19 +20,24 @@ Browser (not started)
 FastAPI  /api/v1          Implemented: process, config, probes, error envelope,
     |                               identity, sessions, CSRF, current workspace,
     |                               vendors, products, primary/backup links,
-    |                               stock adjustments and stock summary
-    |                     Proposed: sales, orders, signals, risk, alerts,
+    |                               stock adjustments and stock summary,
+    |                               onboarding and company profile,
+    |                               sales CSV import,
+    |                               orders, receipts, delivery performance,
+    |                               baseline risk snapshots and recalculation
+    |                     Proposed: signals, alerts,
     |                               explanations, notifications
     v
 PostgreSQL 16             Implemented: schema, append-only triggers,
-    |                               Stage 4 ledger baseline migration
+    |                               Stage 4–7 ledger/order/job migrations
     ^
-Worker (not started) -----+---- OpenAI (unverified) and FX source (unverified)
+Worker (Implemented) -----+---- OpenAI (unverified) and FX source (unverified)
+    jobs FOR UPDATE SKIP LOCKED
 ```
 
 Tenancy is enforced in the application: a `TenantContext`, repositories that require it, composite foreign keys `(workspace_id, parent_id)`, and tests that try cross-workspace references. PostgreSQL row-level security is a future option and is not built.
 
-The workspace id used for authorisation comes from the server session, not from a body or URL field. That path is **Implemented** for the current user, workspace settings, vendors, products, product–vendor links, stock adjustments, and stock summary. Resource ids for later tenant data will be loaded through tenant-scoped repositories so another workspace's id is a 404. Sales and order routes are not built. The schema rules that make cross-workspace foreign keys fail are **Implemented** and covered by database tests. PostgreSQL row-level security is still not enabled.
+The workspace id used for authorisation comes from the server session, not from a body or URL field. That path is **Implemented** for the current user, workspace settings, onboarding, vendors, products, product–vendor links, stock adjustments, stock summary, sales imports, orders, receipts, vendor delivery performance, and risk snapshots. Resource ids for later tenant data will be loaded through tenant-scoped repositories so another workspace's id is a 404. The schema rules that make cross-workspace foreign keys fail are **Implemented** and covered by database tests. PostgreSQL row-level security is still not enabled.
 
 ## Backend layout
 
@@ -44,14 +49,20 @@ The workspace id used for authorisation comes from the server session, not from 
 - `db/` — engine, session, metadata, model registry
 - `core/` — password hashing, token hashing, CSRF compare, IP HMAC, tenancy type, errors, JSON logs, in-process rate limiter, pagination, ids
 - `modules/*/models.py` — Section 8 tables
-- `migrations/` — `0001_initial_schema`, `0002_stock_ledger_baseline`
+- `migrations/` — `0001_initial_schema`, `0002_stock_ledger_baseline`, `0003_order_line_constraints`, `0004_jobs_worker_columns`
 - `modules/identity/` and `modules/workspaces/` — registration, sessions, CSRF, current workspace, notification prefs
 - `modules/catalog/` — vendors, products, primary/backup links, soft archive; create initializes opening stock via inventory
 - `modules/inventory/` — append-only stock adjustments, product stock summary, `FOR UPDATE` balance updates
-- `modules/audit/repository.py` — append-only auth, settings, catalog, and stock events
-- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity, catalog, and inventory tests
+- `modules/onboarding/` — guided company → vendors → products → sales → risk factors → finish
+- `modules/workspaces/` — company profile fields and enabled risk-factor settings
+- `modules/sales/` — CSV upload/preview staging, commit to sales_daily/coverage, optional stock deduction
+- `modules/orders/` — vendor orders, partial/full receipts, cancel, delivery-performance observations
+- `modules/jobs/` — enqueue/claim/retry, allowlisted handlers, worker loop; `python -m supplymind.worker`
+- `modules/risk/` — baseline demand/arrival/probability engine, snapshots, recalculation API and jobs
+- `modules/audit/repository.py` — append-only auth, settings, catalog, stock, onboarding, import, and order events
+- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity, catalog, inventory, onboarding, sales, orders, jobs, and risk tests
 
-**Not started:** sales, orders, signals, risk, alerts, explanations, notifications, the worker, and the isolation suite for those future resources.
+**Not started:** signals, alerts, explanations, notifications, and the isolation suite for those future resources.
 
 Routers validate and authorise. Services hold business rules and take a `Clock`. Workspace repositories are the code that reads tenant rows, and they require `TenantContext`. Account tables are not tenant tables (D-017). Business code does not call `datetime.now()`.
 
@@ -91,9 +102,9 @@ Secrets have no code defaults. See `.env.example` and D-010.
 
 The intended stack is React 18, TypeScript strict, Vite, React Router, TanStack Query, React Hook Form, Zod, Tailwind CSS, accessible UI primitives, and Recharts. Types will be generated from OpenAPI with `openapi-typescript` after the relevant contract is stable. No package is installed in this stage.
 
-## Worker (not started)
+## Worker (Implemented)
 
-The `jobs` table and its partial unique index exist so a later worker can claim rows with `SKIP LOCKED`. No worker process runs.
+The `jobs` table is claimed with `FOR UPDATE SKIP LOCKED`. Start with `python -m supplymind.worker` (or `supplymind-worker`). See D-024. Business job types for risk, mail, and explanations are not registered yet.
 
 ## Deployment (not started)
 
