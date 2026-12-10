@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     password_reset_ttl_minutes: int = Field(default=30, ge=5, le=120)
     auth_rate_limit_attempts: int = Field(default=20, ge=1, le=1000)
     auth_rate_limit_window_seconds: int = Field(default=600, ge=1, le=86_400)
+    # Expensive OpenAI explanation-generation routes (assumed names; D-030).
+    explanation_rate_limit_attempts: int = Field(default=30, ge=1, le=1000)
+    explanation_rate_limit_window_seconds: int = Field(default=600, ge=1, le=86_400)
     openai_api_key: SecretStr | None = None
     openai_model: str | None = None
     openai_timeout_s: float = Field(default=30, gt=0)

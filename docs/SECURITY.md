@@ -36,7 +36,7 @@ A user with no membership, or with more than one, is denied. Settings for the ca
 
 Catalog vendors, products, and product–vendor links are isolated in Stage 3. Stock adjustments and product stock summaries are isolated in Stage 4. Onboarding status and advance are isolated to the session workspace (D-020). Sales imports and product sales reads are isolated in Stage 5 (D-021). Foreign ids return `404`. List endpoints never mix workspaces. Soft archive keeps rows; archived SKUs stay reserved by the case-insensitive unique index. Adjustments on archived products are refused with the same `404`.
 
-Section 9 also requires an isolation test for every later resource type. Orders, risk snapshots, alerts, explanations, and notification-recipient verification are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`, `test_alerts_are_isolated`, `test_explanations_are_isolated`, `test_notification_recipient_verification_is_isolated`). FX routes are authenticated (`test_fx_routes_require_auth`); `fx_rates` is a global table without `workspace_id` (D-006), so observations are not tenant-scoped. Remaining: dedicated usage-read APIs. `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
+Section 9 also requires an isolation test for every later resource type. Orders, risk snapshots, alerts, explanations, notification-recipient verification, audit-log reads, and AI-usage reads are covered (`test_orders_are_isolated`, `test_risk_routes_are_isolated`, `test_alerts_are_isolated`, `test_explanations_are_isolated`, `test_notification_recipient_verification_is_isolated`, `test_audit_logs_and_ai_usage_are_isolated`). FX routes are authenticated (`test_fx_routes_require_auth`); `fx_rates` is a global table without `workspace_id` (D-006), so observations are not tenant-scoped. `tests/unit/test_auth_routes.py` fails if a new `/api/v1` route outside `/api/v1/auth/` has no named isolation test.
 
 Alert acknowledge/resolve and explanation generate mutations require CSRF. Cross-workspace alert/explanation ids return `404`.
 
@@ -56,7 +56,9 @@ Stage 13 delivers reset mail through the SMTP provider when configured. Tokens a
 
 ## Audit
 
-Sign-in, logout, revoke-all, registration, password reset, settings changes, catalog create/update/archive/link changes, successful stock adjustments, onboarding advances, and sales import upload/commit append to `audit_log`. Stock audit rows record actor, workspace, product balance before/after, delta, reason, and optional `source_ref`. Failed login rows do not store the submitted email or password. The audit table is append-only for `UPDATE` and `DELETE`. `TRUNCATE` by the table owner is still not blocked.
+Sign-in, logout, revoke-all, registration, password reset, settings changes, catalog create/update/archive/link changes, successful stock adjustments, onboarding advances, sales import upload/commit, alert lifecycle, explanation creation, AI usage-cap blocks (`ai_cap_blocked`), and FX manual/refresh mutations append to `audit_log`. Stock audit rows record actor, workspace, product balance before/after, delta, reason, and optional `source_ref`. Failed login rows do not store the submitted email or password. Cap-block and FX audit payloads omit API keys, prompts, SMTP credentials, and provider secrets. The audit table is append-only for `UPDATE` and `DELETE`. `TRUNCATE` by the table owner is still not blocked.
+
+Authenticated workspace owners may read their own rows via `GET /api/v1/audit-logs` (bounded pagination; allowlisted `action` / `entity_type` filters only). Workspace id is taken from the session, never from the client. There is no audit mutation or delete API.
 
 CSV uploads are size-capped, extension-checked, UTF-8 decoded, and hashed (`file_sha256`). Cell values that begin with `= + - @` are neutralized with a leading `'` before staging. Uploaded file bytes are not retained after parse; only staged row JSON remains.
 
@@ -66,7 +68,22 @@ CSV uploads are size-capped, extension-checked, UTF-8 decoded, and hashed (`file
 
 ## Rate limiting and addresses
 
-The limiter is in-memory and per process. It is applied to signup, login, password reset, and CSV upload. Model-call limits are not routes yet. The key uses the socket address, which is wrong behind a proxy until the proxy is configured to pass a trusted client address. `X-Forwarded-For` is not trusted.
+The limiter is in-memory and **single-process only**. Counters are not shared across API replicas. Adding Redis or another shared store for multi-process limiting is explicitly out of Stage 14 scope (D-009 / D-030).
+
+It is applied to signup, login, password reset, CSV upload, and explanation-generation `POST` routes (`/products/{id}/explanation/generate` and `/risk-snapshots/{id}/explanation/generate`). Explanation limits use defaults `EXPLANATION_RATE_LIMIT_ATTEMPTS=30` per `EXPLANATION_RATE_LIMIT_WINDOW_SECONDS=600`, keyed by authenticated user id plus socket IP. Exceeded limits return HTTP `429` with error code `rate_limited` and a `Retry-After` header (seconds, ≥ 1). Blocked generate requests do not call OpenAI, do not enqueue `explanation.generate` jobs, and do not create usage meter rows beyond the rate-limit path (the limiter runs before the handler).
+
+### Proxy / client IP
+
+The key uses the ASGI socket peer address (`request.client.host`). Behind a reverse proxy that address is usually the proxy, not the end client. **`X-Forwarded-For` and similar headers are not trusted.** Blindly trusting forwarded headers would let clients spoof identities and bypass limits.
+
+A future trusted-proxy deployment must:
+
+1. Terminate TLS at a known proxy (for example Caddy).
+2. Configure the application to accept forwarded client IP **only** from that proxy’s address(es).
+3. Prefer the rightmost trusted hop or a single set client IP header the proxy overwrites, never an unvalidated client-supplied chain.
+4. If multiple API processes run, provide shared rate-limit state (not implemented here).
+
+Until that configuration exists, operators should treat socket-IP limiting as best-effort per process.
 
 ## Headers
 

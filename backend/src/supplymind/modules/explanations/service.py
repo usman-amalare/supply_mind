@@ -67,7 +67,15 @@ class ExplanationService:
         self._catalog = CatalogRepository(session, tenant)
         self._alerts = AlertRepository(session, tenant)
         self._audit = AuditRepository(session)
-        self._usage = UsageGate(session, tenant, clock=clock, settings=settings)
+        self._usage = UsageGate(
+            session,
+            tenant,
+            clock=clock,
+            settings=settings,
+            actor_id=actor_id,
+            request_id=request_id,
+            audit=self._audit,
+        )
 
     def get_for_product(self, product_id: UUID) -> ExplanationView:
         snapshot = self._risk.latest_for_product(product_id)

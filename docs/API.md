@@ -42,7 +42,7 @@ Unauthenticated exceptions, because they have no session-bound token yet:
 
 ## Rate limits
 
-Signup, login, and password reset are limited in-process per socket address. Defaults: `AUTH_RATE_LIMIT_ATTEMPTS=20` per `AUTH_RATE_LIMIT_WINDOW_SECONDS=600`, in separate buckets. A second API process would not share counters. `429` uses code `rate_limited`.
+Signup, login, and password reset are limited in-process per socket address. Defaults: `AUTH_RATE_LIMIT_ATTEMPTS=20` per `AUTH_RATE_LIMIT_WINDOW_SECONDS=600`, in separate buckets. Explanation generate POSTs use `EXPLANATION_RATE_LIMIT_ATTEMPTS=30` / `EXPLANATION_RATE_LIMIT_WINDOW_SECONDS=600`, keyed by authenticated user and socket IP. A second API process would not share counters. `429` uses code `rate_limited` and includes `Retry-After`.
 
 ## Auth
 

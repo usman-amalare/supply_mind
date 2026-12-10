@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from supplymind.modules.alerts.router import router as alerts_router
+from supplymind.modules.audit.router import router as audit_router
 from supplymind.modules.catalog.router import router as catalog_router
 from supplymind.modules.explanations.router import router as explanations_router
 from supplymind.modules.identity.router import protected_router, public_router
@@ -29,3 +30,4 @@ api_router.include_router(risk_router)
 api_router.include_router(signals_router)
 api_router.include_router(alerts_router)
 api_router.include_router(explanations_router)
+api_router.include_router(audit_router)

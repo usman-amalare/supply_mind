@@ -70,6 +70,8 @@ ISOLATION_TESTS = {
         "POST",
         "/api/v1/risk-snapshots/{snapshot_id}/explanation/generate",
     ): "test_explanations_are_isolated",
+    ("GET", "/api/v1/audit-logs"): "test_audit_logs_and_ai_usage_are_isolated",
+    ("GET", "/api/v1/ai-usage"): "test_audit_logs_and_ai_usage_are_isolated",
     ("GET", "/api/v1/vendors"): "test_vendors_list_cannot_see_other_workspace",
     ("POST", "/api/v1/vendors"): "test_catalog_create_rejects_foreign_workspace_id",
     ("GET", "/api/v1/vendors/{vendor_id}"): "test_vendors_list_cannot_see_other_workspace",
@@ -173,6 +175,7 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
     import tests.integration.test_orders as orders_tests
     import tests.integration.test_risk as risk_tests
     import tests.integration.test_sales as sales_tests
+    import tests.integration.test_stage14_security_ops as stage14_tests
 
     modules = (
         identity_tests,
@@ -186,6 +189,7 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
         alerts_tests,
         explanation_tests,
         notifications_tests,
+        stage14_tests,
     )
     app = create_app(build_settings())
     api_routes = [

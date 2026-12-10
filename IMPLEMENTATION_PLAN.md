@@ -167,6 +167,12 @@ Alert open/ack/resolve/auto-resolve; stock-out from medium+ bands; reorder-point
 
 `EmailProvider` + `aiosmtplib` SMTP; delivery states; `notification.deliver` jobs; send-time 24h per-product cooldown with critical bypass; `notification_recipients` verification (migration `0007`); password-reset mail; templates; Mailpit docs. Decisions: D-029. Docs: `docs/NOTIFICATIONS.md`.
 
+## Stage 14 — Security, auditability, and operational monitoring
+
+**Status:** Implemented with documented limitations. **Date:** 2026-12-10.
+
+Explanation generate rate limits + `Retry-After`; durable `ai_cap_blocked` and FX mutation audit events; `GET /api/v1/audit-logs` and `GET /api/v1/ai-usage` with isolation tests; access-log `duration_ms`; richer token-gated `/ops/jobs` aggregates; proxy/single-process limiter and worker-liveness documentation. Decisions: D-030–D-034. **No migration** (head remains `0007_notification_recipients`). Worker heartbeat **not** implemented (D-033). Live OpenAI/SMTP still unverified.
+
 ## Later stages (Proposed, reconstructed)
 
 Do not start a stage until the previous one's acceptance criteria are recorded as passed.
@@ -177,7 +183,7 @@ Do not start a stage until the previous one's acceptance criteria are recorded a
 | 11 | Alert lifecycle, dedupe, hysteresis, cooldown | **Done** |
 | 12 | Explanation provider, fallback, validation, cache, caps | **Done** (live model still unverified) |
 | 13 | Email notifications over SMTP. Mailpit locally. Delivery without credentials is a tested failure, not a fake send | **Done** (live SMTP unverified) |
-| 14 | Monitoring, audit completeness, rate limits on the expensive routes, bandit and pip-audit gate | Stages 2–13 as applicable |
+| 14 | Monitoring, audit completeness, rate limits on the expensive routes, bandit and pip-audit gate | **Done** (see Stage 14 section; worker heartbeat deferred) |
 | 15 | OpenAPI freeze for the built routes and generated TypeScript types | Stable routes from the stages above |
 | 16 | Frontend application, after those contracts | Stage 15 for the screens being built |
 | 17 | Playwright onboarding-to-alert path | Stages 15 and 16, plus the backend path under test |
@@ -201,14 +207,14 @@ The product brief's pilot (3–5 businesses for 4 weeks) and the "Naira rate upd
 - Detected ledger `mismatch` is reported, not auto-repaired.
 - Workspace currency/timezone are not editable via the company-profile API (D-020).
 - Sales import `replace` without `deduct_from_stock` does not reverse a prior stock deduction (D-021).
-- The Section 9 isolation suite for dedicated usage-read APIs waits for those routes. Settings through notification verification are covered.
 - Order receipt reversal / editing delivered history is not implemented (D-023).
-- Auth rate limits are in-process only and use the socket address, not a forwarded client IP.
+- Auth and explanation rate limits are in-process only and use the socket address, not a forwarded client IP (D-030, D-034).
+- Worker liveness is not probed by `/health` or `/ready` (D-033).
 - `TRUNCATE` on append-only tables is not blocked (D-011).
 
 ## Next valid stage
 
-Stage 14 — monitoring, audit completeness, rate limits on expensive routes, bandit and pip-audit gates as applicable. Do not start frontend screens until Stage 15 contracts. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
+Stage 15 — OpenAPI freeze for built routes and generated TypeScript types. Do not start frontend screens until those contracts. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
 
 ## Command log
 
@@ -401,4 +407,15 @@ Commands from `backend/` unless noted.
 - `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0. No issues identified.
 - `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped.
 - `uv run pytest` — exit 0. **243 passed**, 1 warning, 57.11s. Migration `0007_notification_recipients` included (upgrade/downgrade/`alembic check` against local Postgres 16). Live Mailpit SMTP not called in CI.
+
+### Measured 2026-12-10 — Stage 14 (security / audit / ops)
+
+Commands from `backend/` unless noted. GNU `make` still not installed; `make check` equivalents run directly. **No Alembic migration** (head remains `0007_notification_recipients`).
+
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run ruff format --check src tests migrations` — exit 0 (191 files).
+- `uv run mypy` — exit 0 (`148` source files).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0. No issues identified. 13620 LOC scanned.
+- `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped.
+- `uv run pytest` — exit 0. **250 passed**, 1 warning, 219.39s. Live OpenAI and live SMTP not called.
 

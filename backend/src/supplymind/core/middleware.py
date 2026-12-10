@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -31,6 +32,7 @@ class RequestIdMiddleware:
             state["request_id"] = request_id
         token = request_id_var.set(request_id)
         status_code = 0
+        started = time.perf_counter()
 
         async def send_with_id(message: Message) -> None:
             nonlocal status_code
@@ -47,9 +49,22 @@ class RequestIdMiddleware:
                 status_code = 500
             raise
         finally:
+            duration_ms = max(0, int((time.perf_counter() - started) * 1000))
             method = str(scope.get("method", "-"))
+            # Path only — never log query strings or bodies.
             path = str(scope.get("path", "-"))
-            _logger.info("%s %s %s", method, path, status_code)
+            _logger.info(
+                "%s %s %s",
+                method,
+                path,
+                status_code,
+                extra={
+                    "duration_ms": duration_ms,
+                    "http_status": status_code,
+                    "http_method": method,
+                    "http_path": path,
+                },
+            )
             request_id_var.reset(token)
 
 

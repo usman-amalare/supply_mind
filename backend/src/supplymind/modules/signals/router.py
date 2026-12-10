@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 
-from supplymind.api.deps import Auth, Db, require_csrf
+from supplymind.api.deps import Auth, Db, current_request_id, require_csrf
 from supplymind.api.schemas import error_responses
 from supplymind.modules.signals.fx_service import FxService
 from supplymind.modules.signals.schemas import FxManualCreate, FxRefreshView, FxStatusView
@@ -12,8 +12,15 @@ from supplymind.modules.signals.schemas import FxManualCreate, FxRefreshView, Fx
 router = APIRouter(dependencies=[Depends(require_csrf)])
 
 
-def _service(request: Request, db: Db) -> FxService:
-    return FxService(db, clock=request.app.state.clock, settings=request.app.state.settings)
+def _service(request: Request, auth: Auth, db: Db) -> FxService:
+    return FxService(
+        db,
+        clock=request.app.state.clock,
+        settings=request.app.state.settings,
+        actor_id=auth.user_id,
+        workspace_id=auth.workspace_id,
+        request_id=current_request_id(request),
+    )
 
 
 @router.get(
@@ -22,8 +29,7 @@ def _service(request: Request, db: Db) -> FxService:
     responses=error_responses(401, 403),
 )
 def fx_status(request: Request, auth: Auth, db: Db) -> FxStatusView:
-    del auth
-    raw = _service(request, db).latest_status()
+    raw = _service(request, auth, db).latest_status()
     return FxStatusView.model_validate(raw)
 
 
@@ -38,8 +44,7 @@ def fx_manual_enter(
     auth: Auth,
     db: Db,
 ) -> FxStatusView:
-    del auth
-    service = _service(request, db)
+    service = _service(request, auth, db)
     service.manual_enter(
         rate=body.rate,
         observed_on=body.observed_on,
@@ -55,8 +60,7 @@ def fx_manual_enter(
     responses=error_responses(401, 403, 500),
 )
 def fx_refresh(request: Request, auth: Auth, db: Db) -> FxRefreshView:
-    del auth
-    raw = _service(request, db).refresh()
+    raw = _service(request, auth, db).refresh()
     latest = raw.get("latest")
     assert isinstance(latest, dict)
     return FxRefreshView(

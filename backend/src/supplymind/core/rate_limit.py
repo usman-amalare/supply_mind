@@ -6,10 +6,18 @@ That limitation is accepted for v1 in the master prompt; Redis is not used.
 
 from __future__ import annotations
 
+import math
 import threading
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from supplymind.clock import Clock
+
+
+@dataclass(frozen=True, slots=True)
+class RateLimitDecision:
+    allowed: bool
+    retry_after_seconds: int | None = None
 
 
 class InMemoryRateLimiter:
@@ -18,7 +26,7 @@ class InMemoryRateLimiter:
         self._events: dict[str, list[datetime]] = {}
         self._lock = threading.Lock()
 
-    def allow(self, key: str, *, limit: int, window: timedelta) -> bool:
+    def allow(self, key: str, *, limit: int, window: timedelta) -> RateLimitDecision:
         if not key:
             raise ValueError("rate limit key is required")
         if limit < 1:
@@ -33,7 +41,10 @@ class InMemoryRateLimiter:
             recent = [instant for instant in self._events.get(key, []) if instant > cutoff]
             if len(recent) >= limit:
                 self._events[key] = recent
-                return False
+                oldest = min(recent)
+                remaining = (oldest + window - now).total_seconds()
+                retry_after = max(1, int(math.ceil(remaining)))
+                return RateLimitDecision(allowed=False, retry_after_seconds=retry_after)
             recent.append(now)
             self._events[key] = recent
-            return True
+            return RateLimitDecision(allowed=True)

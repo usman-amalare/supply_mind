@@ -160,7 +160,57 @@ class JobService:
         return self._repo.get(job_id)
 
     def summary(self) -> dict[str, object]:
+        from datetime import timedelta
+
+        from sqlalchemy import func, select
+
+        from supplymind.modules.notifications.models import (
+            NOTIFICATION_STATUS_DEFERRED,
+            NOTIFICATION_STATUS_FAILED,
+            NOTIFICATION_STATUS_PENDING_DELIVERY,
+            NOTIFICATION_STATUS_SENDING,
+            NOTIFICATION_STATUS_SENT,
+            Notification,
+        )
+
         counts = self._repo.count_by_status()
+        now = self._clock.now()
+        lock_cutoff = now - timedelta(seconds=self._settings.job_lock_timeout_seconds)
+
+        notification_rows = self._session.execute(
+            select(Notification.status, func.count()).group_by(Notification.status)
+        ).all()
+        notification_counts = {str(status): int(count) for status, count in notification_rows}
+
+        deferred_rows = self._session.execute(
+            select(Notification.last_error, func.count())
+            .where(
+                Notification.status == NOTIFICATION_STATUS_DEFERRED,
+                Notification.last_error.is_not(None),
+            )
+            .group_by(Notification.last_error)
+            .order_by(func.count().desc())
+            .limit(20)
+        ).all()
+        deferred_reasons = [
+            {"reason": _safe_reason(str(reason)), "count": int(count)}
+            for reason, count in deferred_rows
+            if reason
+        ]
+
+        smtp_failures = int(
+            self._session.scalar(
+                select(func.count())
+                .select_from(Notification)
+                .where(
+                    Notification.status == NOTIFICATION_STATUS_FAILED,
+                    Notification.last_error.is_not(None),
+                    Notification.last_error.ilike("smtp%"),
+                )
+            )
+            or 0
+        )
+
         return {
             "counts": {
                 "pending": counts.get(JobStatus.PENDING.value, 0),
@@ -169,8 +219,41 @@ class JobService:
                 "failed": counts.get(JobStatus.FAILED.value, 0),
                 "cancelled": counts.get(JobStatus.CANCELLED.value, 0),
             },
-            "generated_at": self._clock.now().isoformat(),
+            "generated_at": now.isoformat(),
+            "by_job_type": [
+                {"job_type": job_type, "count": count}
+                for job_type, count in self._repo.count_by_type()
+            ],
+            "failed_by_job_type": [
+                {"job_type": job_type, "count": count}
+                for job_type, count in self._repo.count_failed_by_type()
+            ],
+            "retry_exhausted": self._repo.count_retry_exhausted(),
+            "abandoned_running": self._repo.count_abandoned_running(older_than=lock_cutoff),
+            "notifications": {
+                "pending_delivery": notification_counts.get(
+                    NOTIFICATION_STATUS_PENDING_DELIVERY, 0
+                ),
+                "sending": notification_counts.get(NOTIFICATION_STATUS_SENDING, 0),
+                "sent": notification_counts.get(NOTIFICATION_STATUS_SENT, 0),
+                "deferred": notification_counts.get(NOTIFICATION_STATUS_DEFERRED, 0),
+                "failed": notification_counts.get(NOTIFICATION_STATUS_FAILED, 0),
+            },
+            "deferred_reasons": deferred_reasons,
+            "smtp_related_failures": smtp_failures,
         }
 
     def list_for_workspace(self, workspace_id: UUID, *, limit: int = 50) -> list[Job]:
         return self._repo.list_for_workspace(workspace_id, limit=limit)
+
+
+def _safe_reason(value: str) -> str:
+    """Return a short machine-safe reason code without recipient or body content."""
+    cleaned = value.strip().splitlines()[0][:120]
+    # Prefer the leading token before detail separators.
+    for separator in (":", " ", ";"):
+        if separator in cleaned:
+            head = cleaned.split(separator, 1)[0].strip()
+            if head:
+                return head[:64]
+    return cleaned or "unknown"

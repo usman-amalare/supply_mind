@@ -412,3 +412,37 @@ The Stage 9 execution brief combines plan Stages 9 and 10 (signals + causal). En
 **Exactly-once:** Not claimed. Crash after SMTP accept and before `sent` may re-attempt; completed `sent` rows are never resent.
 
 **No conflict with master §5 / §9.2 / §10.7:** SMTP provider interface, Mailpit locally, cooldown except critical escalation — followed. Risk engine and explanation layer unchanged.
+
+## D-030 — Explanation generate rate limits (Stage 14)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+**Policy:** Both explanation-generation POST routes share the existing in-process `InMemoryRateLimiter`. Bucket key is `explanation:{user_id}:{socket_ip}`. Defaults: 30 attempts / 600 seconds (`EXPLANATION_RATE_LIMIT_*`). Exceeded requests raise `AppError` `rate_limited` (HTTP 429) with `Retry-After` derived from the oldest event in the window. The dependency runs before the handler, so blocked calls neither enqueue jobs nor invoke OpenAI nor mutate usage meters.
+
+**Architecture:** Single-process only (same as auth limits). No Redis. Multi-replica deployments need shared state later.
+
+## D-031 — AI usage-cap audit events (Stage 14)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+`UsageGate.record_blocked()` increments `ai_usage.blocked_requests` and appends `audit_log` action `ai_cap_blocked` in the same session. Payload includes period, blocked count, and configured caps only — no prompts, keys, or provider credentials. Actor and request id come from the explanation service / worker context when available.
+
+## D-032 — Audit-log and AI-usage read APIs (Stage 14)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+`GET /api/v1/audit-logs` and `GET /api/v1/ai-usage` are tenant-scoped reads from authenticated `TenantContext`. No client workspace id is authoritative. Audit list uses page/`page_size` ≤ 100, deterministic `created_at desc, id desc`, and allowlisted filters `action` / `entity_type` only. No audit write/delete HTTP APIs. AI usage returns current billing-period counters plus effective caps (null when unconfigured) without inventing values.
+
+## D-033 — Ops job/notification summary and worker liveness (Stage 14)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+`GET /ops/jobs` (ops-token gated) returns aggregate job counts by status and type, retry-exhausted and abandoned-running counts, notification status aggregates, safe deferred reason codes, and SMTP-related failure counts. No recipient emails, message bodies, prompts, or credentials. No new operational tables.
+
+**Worker liveness:** Not implemented as a heartbeat in this stage. `/health` proves the API process; `/ready` proves DB connectivity. Neither proves the worker is claiming jobs. Operators detect a stopped worker via rising `pending` / `abandoned_running` on `/ops/jobs`, worker process logs, and stale `locked_at` on running jobs. A future heartbeat would need a durable worker-presence row or similar without Redis.
+
+## D-034 — Proxy trust and rate-limiter deployment (Stage 14)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+Rate-limit keys continue to use the socket peer IP. `X-Forwarded-For` remains untrusted. Trusted-proxy client-IP extraction is deferred until a reverse-proxy deployment is configured. Documentation lives in `docs/SECURITY.md`. Multi-process shared limiting remains out of scope (no Redis).

@@ -1,6 +1,6 @@
 # Known limitations
 
-Honest gaps as of Stage 12 (explanations + alerts + `causal-1.0.0` risk).
+Honest gaps as of Stage 14 (security/ops hardening on Stages 11–13).
 
 ## Product / data
 
@@ -33,6 +33,9 @@ Honest gaps as of Stage 12 (explanations + alerts + `causal-1.0.0` risk).
 
 ## Platform
 
-- Auth rate limits are in-process only.
+- Auth and explanation rate limits are in-process / single-process only; they do not share state across API replicas (D-030, D-034).
+- Rate-limit keys use the socket peer IP; behind a reverse proxy that is usually the proxy. `X-Forwarded-For` is not trusted until a dedicated trusted-proxy design is deployed (D-034).
+- `/health` and `/ready` do not prove worker liveness. Operators use `/ops/jobs`, worker logs, and job lock age (D-033).
 - Sections 14–16 / Appendix A of the master prompt are missing (D-001).
 - Frontend is not started.
+- OpenAPI freeze / generated TypeScript contracts are Stage 15.

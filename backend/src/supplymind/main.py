@@ -24,7 +24,14 @@ from supplymind.core.middleware import RequestIdMiddleware, SecurityHeadersMiddl
 from supplymind.core.rate_limit import InMemoryRateLimiter
 from supplymind.db.session import make_engine, make_session_factory
 from supplymind.modules.jobs.handlers import registered_job_types
-from supplymind.modules.jobs.schemas import JobQueueSummary, JobStatusCounts
+from supplymind.modules.jobs.schemas import (
+    DeferredReasonCount,
+    FailedJobTypeCount,
+    JobQueueSummary,
+    JobStatusCounts,
+    JobTypeCount,
+    NotificationStatusCounts,
+)
 from supplymind.modules.jobs.service import JobService
 
 _logger = logging.getLogger("supplymind.errors")
@@ -126,12 +133,34 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
                 settings=settings,
             ).summary()
         counts = summary["counts"]
+        by_type = summary.get("by_job_type", [])
+        failed_by_type = summary.get("failed_by_job_type", [])
+        notifications = summary.get("notifications", {})
+        deferred = summary.get("deferred_reasons", [])
+        retry_exhausted = summary.get("retry_exhausted", 0)
+        abandoned_running = summary.get("abandoned_running", 0)
+        smtp_failures = summary.get("smtp_related_failures", 0)
         if not isinstance(counts, dict):
+            raise AppError("internal_error", "Internal server error", status_code=500)
+        if not isinstance(by_type, list) or not isinstance(failed_by_type, list):
+            raise AppError("internal_error", "Internal server error", status_code=500)
+        if not isinstance(notifications, dict) or not isinstance(deferred, list):
+            raise AppError("internal_error", "Internal server error", status_code=500)
+        if not isinstance(retry_exhausted, int) or not isinstance(abandoned_running, int):
+            raise AppError("internal_error", "Internal server error", status_code=500)
+        if not isinstance(smtp_failures, int):
             raise AppError("internal_error", "Internal server error", status_code=500)
         return JobQueueSummary(
             counts=JobStatusCounts.model_validate(counts),
             generated_at=str(summary["generated_at"]),
             registered_job_types=sorted(registered_job_types()),
+            by_job_type=[JobTypeCount.model_validate(row) for row in by_type],
+            failed_by_job_type=[FailedJobTypeCount.model_validate(row) for row in failed_by_type],
+            retry_exhausted=retry_exhausted,
+            abandoned_running=abandoned_running,
+            notifications=NotificationStatusCounts.model_validate(notifications),
+            deferred_reasons=[DeferredReasonCount.model_validate(row) for row in deferred],
+            smtp_related_failures=smtp_failures,
         )
 
     app.include_router(api_router, prefix="/api/v1")
@@ -141,6 +170,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
         return JSONResponse(
             status_code=exc.status_code,
             content=error_envelope(exc.code, exc.message, _request_id(request), exc.details),
+            headers=exc.headers or None,
         )
 
     @app.exception_handler(RequestValidationError)

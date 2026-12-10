@@ -67,10 +67,11 @@ The workspace id used for authorisation comes from the server session, not from 
 - `modules/alerts/` — lifecycle sync from risk, acknowledge/resolve API, hysteresis and escalation
 - `modules/notifications/` — SMTP provider, templates, delivery job, cooldown, recipient verification
 - `modules/explanations/` — request builder, OpenAI provider, validation, fallback, usage metering, job + API
-- `modules/audit/repository.py` — append-only auth, settings, catalog, stock, onboarding, import, order, alert, explanation, and verification events
-- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity through notifications isolation
+- `modules/audit/` — append-only writes plus tenant-scoped `GET /api/v1/audit-logs` (pagination, allowlisted filters)
+- `modules/explanations/` — also exposes `GET /api/v1/ai-usage` from existing metering
+- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity through Stage 14 isolation
 
-**Not started:** frontend screens and a dedicated AI-usage read API. See `docs/NOTIFICATIONS.md`.
+**Not started:** frontend screens. See `docs/NOTIFICATIONS.md`.
 
 Routers validate and authorise. Services hold business rules and take a `Clock`. Workspace repositories are the code that reads tenant rows, and they require `TenantContext`. Account tables are not tenant tables (D-017). Business code does not call `datetime.now()`.
 
@@ -104,7 +105,7 @@ Secrets have no code defaults. See `.env.example` and D-010.
 
 ## Logging
 
-**Implemented:** JSON logs with `request_id`, without query strings. Unhandled errors return a generic message and no stack trace. Readiness failures do not return the driver exception text.
+**Implemented:** JSON logs with `request_id`, without query strings. Access logs include non-negative `duration_ms` (monotonic clock), `http_status`, method, and path only. Unhandled errors return a generic message and no stack trace. Readiness failures do not return the driver exception text.
 
 ## Frontend (not started)
 
@@ -112,7 +113,11 @@ The intended stack is React 18, TypeScript strict, Vite, React Router, TanStack 
 
 ## Worker (Implemented)
 
-The `jobs` table is claimed with `FOR UPDATE SKIP LOCKED`. Start with `python -m supplymind.worker` (or `supplymind-worker`). See D-024. Registered business types include `risk.recalculate_product`, `fx.refresh`, and `explanation.generate`. Mail delivery jobs wait for Stage 13.
+The `jobs` table is claimed with `FOR UPDATE SKIP LOCKED`. Start with `python -m supplymind.worker` (or `supplymind-worker`). See D-024. Registered business types include `risk.recalculate_product`, `fx.refresh`, `explanation.generate`, and `notification.deliver`.
+
+**Ops visibility:** Token-gated `GET /ops/jobs` returns status counts, per-type counts, failed/retry-exhausted/abandoned aggregates, and safe notification delivery aggregates (D-033).
+
+**Worker liveness limitation:** `/health` is API-process liveness only. `/ready` checks database connectivity only. Neither proves the background worker is processing jobs. Detect a stopped or stuck worker via `/ops/jobs` (`pending`, `abandoned_running`, failed types), worker logs, and stale job locks. No worker heartbeat was added in Stage 14 (D-033).
 
 ## Deployment (not started)
 

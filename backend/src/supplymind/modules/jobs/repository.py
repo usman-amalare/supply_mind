@@ -95,6 +95,45 @@ class JobRepository:
         rows = self._session.execute(select(Job.status, func.count()).group_by(Job.status)).all()
         return {status.value: count for status, count in rows}
 
+    def count_by_type(self) -> list[tuple[str, int]]:
+        rows = self._session.execute(
+            select(Job.job_type, func.count()).group_by(Job.job_type).order_by(Job.job_type.asc())
+        ).all()
+        return [(str(job_type), int(count)) for job_type, count in rows]
+
+    def count_failed_by_type(self) -> list[tuple[str, int]]:
+        rows = self._session.execute(
+            select(Job.job_type, func.count())
+            .where(Job.status == JobStatus.FAILED)
+            .group_by(Job.job_type)
+            .order_by(Job.job_type.asc())
+        ).all()
+        return [(str(job_type), int(count)) for job_type, count in rows]
+
+    def count_retry_exhausted(self) -> int:
+        """Failed jobs that have consumed their attempt budget."""
+        value = self._session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(
+                Job.status == JobStatus.FAILED,
+                Job.attempts >= Job.max_attempts,
+            )
+        )
+        return int(value or 0)
+
+    def count_abandoned_running(self, *, older_than: datetime) -> int:
+        value = self._session.scalar(
+            select(func.count())
+            .select_from(Job)
+            .where(
+                Job.status == JobStatus.RUNNING,
+                Job.locked_at.is_not(None),
+                Job.locked_at < older_than,
+            )
+        )
+        return int(value or 0)
+
     def active_dedupe_exists(self, dedupe_key: str) -> bool:
         stmt = (
             select(Job.id)

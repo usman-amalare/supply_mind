@@ -85,20 +85,32 @@ def current_request_id(request: Request) -> str | None:
     return None
 
 
-def enforce_rate_limit(request: Request, bucket: str) -> None:
+def enforce_rate_limit(
+    request: Request,
+    bucket: str,
+    *,
+    limit: int | None = None,
+    window_seconds: int | None = None,
+) -> None:
     settings: Settings = request.app.state.settings
     limiter: InMemoryRateLimiter = request.app.state.rate_limiter
     host = client_ip(request) or "unknown"
-    allowed = limiter.allow(
-        f"{bucket}:{host}",
-        limit=settings.auth_rate_limit_attempts,
-        window=timedelta(seconds=settings.auth_rate_limit_window_seconds),
+    attempts = limit if limit is not None else settings.auth_rate_limit_attempts
+    window = (
+        window_seconds if window_seconds is not None else settings.auth_rate_limit_window_seconds
     )
-    if not allowed:
+    decision = limiter.allow(
+        f"{bucket}:{host}",
+        limit=attempts,
+        window=timedelta(seconds=window),
+    )
+    if not decision.allowed:
+        retry_after = decision.retry_after_seconds or window
         raise AppError(
             "rate_limited",
             "Too many attempts. Try again later.",
             status_code=429,
+            headers={"Retry-After": str(retry_after)},
         )
 
 
@@ -146,6 +158,17 @@ def get_auth_context(request: Request, db: Db) -> AuthContext:
 
 
 Auth = Annotated[AuthContext, Depends(get_auth_context)]
+
+
+def limit_explanation_generate(request: Request, auth: Auth) -> None:
+    """Limit expensive explanation-generation routes (IP + authenticated user)."""
+    settings: Settings = request.app.state.settings
+    enforce_rate_limit(
+        request,
+        f"explanation:{auth.user_id}",
+        limit=settings.explanation_rate_limit_attempts,
+        window_seconds=settings.explanation_rate_limit_window_seconds,
+    )
 
 
 def require_csrf(request: Request, auth: Auth, db: Db) -> None:
