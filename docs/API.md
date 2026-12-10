@@ -1,6 +1,6 @@
 # API
 
-Backend routes through Stage 11 (alert lifecycle). Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
+Backend routes through Stage 12 (external OpenAI explanations). Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
 
 Errors use `{ "error": { "code", "message", "details"?, "request_id" } }`. `details` is omitted when there is nothing useful to add. Responses do not include stack traces, SQL, password hashes, or session tokens.
 
@@ -324,9 +324,31 @@ Authenticated + CSRF. Open or acknowledged → resolved (manual). Records actor 
 
 Notification rows may be created for `opened` / `escalated` with status `pending_delivery`. **Email is not sent in Stage 11** (SMTP is Stage 13).
 
+## Explanations
+
+Plain-language explanations of **persisted** risk snapshots. Numbers on dashboards must still come from risk snapshots, not from explanation prose. Content follows master-prompt §12.4. `source` is `ai` or `fallback` (deterministic templates when OpenAI is unconfigured, capped, or invalid).
+
+### `GET /api/v1/products/{product_id}/explanation`
+
+Authenticated. Latest explanation for the product's latest snapshot, or a pending/unavailable placeholder. Foreign product → `404`.
+
+### `POST /api/v1/products/{product_id}/explanation/generate`
+
+Authenticated + CSRF. Returns a cached explanation when `input_hash` matches. Otherwise persists deterministic fallback when OpenAI is not fully configured (or usage capped), or enqueues `explanation.generate` when live AI is allowed. Response: `{explanation?, status, message?, job_id?}`.
+
+### `GET /api/v1/risk-snapshots/{snapshot_id}/explanation`
+
+Authenticated. Explanation for one snapshot. Foreign id → `404`.
+
+### `POST /api/v1/risk-snapshots/{snapshot_id}/explanation/generate`
+
+Authenticated + CSRF. Same behaviour as the product generate route, scoped to the snapshot.
+
+Live OpenAI requires key, model, both prices, and both monthly caps (`explanations_configured()`). See D-028.
+
 ## Jobs (infrastructure)
 
-Enqueue and cancel are **not** exposed to business users. Application code uses `JobService.enqueue` / `cancel` (D-024). Allowlisted types include `system.ping`, `risk.recalculate_product`, and `fx.refresh`.
+Enqueue and cancel are **not** exposed to business users. Application code uses `JobService.enqueue` / `cancel` (D-024). Allowlisted types include `system.ping`, `risk.recalculate_product`, `fx.refresh`, and `explanation.generate`.
 
 ## FX signals (global observations)
 

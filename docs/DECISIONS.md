@@ -374,3 +374,21 @@ The Stage 9 execution brief combines plan Stages 9 and 10 (signals + causal). En
 **Risk integration:** `RiskService.recalculate` syncs alerts after new snapshots and on `inputs_hash` reuse, inside the same transaction.
 
 **API:** `GET /alerts`, `GET /alerts/{id}`, `POST .../acknowledge`, `POST .../resolve` (CSRF on mutations). Isolation covered by `test_alerts_are_isolated`.
+
+## D-028 — Stage 12 OpenAI explanation layer
+
+**Status:** Accepted, with live verification pending. **Date:** 2026-12-10.
+
+**Boundary:** The risk engine remains the only source of numerical truth. OpenAI (official Python SDK) produces prose from a backend-built §12.2 request. Deterministic fallback templates are ordinary application logic, not a local model.
+
+**Schema:** Master-prompt §12.4 is authoritative (`summary`, `factors`, `explanation`, `recommended_action`, `warnings`). The audit-brief alternate field names were not adopted.
+
+**`suggested_reorder_qty`:** Present in §12.2 example but **no verified formula exists** in the risk engine or product brief. Stage 12 omits the field (`null` / excluded from payload) rather than inventing a quantity. A later stage may define the formula and include it.
+
+**Model id / prices:** Not hard-coded. Live OpenAI requires `explanations_configured()`: API key, `OPENAI_MODEL`, both token prices, and both monthly caps. **No verified production model id was recorded this session** — operators must set `OPENAI_MODEL` from current OpenAI docs. Live calls remain **UNVERIFIED** until that configuration is supplied and tested outside CI.
+
+**Caps (D-008):** Still unresolved as a product number. Env/workspace caps stay null by default → live AI stays disabled; generate returns deterministic fallback. When caps and prices are configured, `ai_usage` records tokens/cost and blocks further AI calls when exceeded (`blocked_requests`).
+
+**Jobs:** `explanation.generate` runs OpenAI off the request path. Unconfigured/cap-blocked paths persist fallback synchronously without enqueueing a failing job.
+
+**Privacy:** §12.3 — no emails, company/vendor names, or free-text notes. Product names only when `AI_SEND_PRODUCT_NAMES=true`.

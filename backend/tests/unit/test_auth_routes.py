@@ -49,6 +49,19 @@ ISOLATION_TESTS = {
     ("GET", "/api/v1/alerts/{alert_id}"): "test_alerts_are_isolated",
     ("POST", "/api/v1/alerts/{alert_id}/acknowledge"): "test_alerts_are_isolated",
     ("POST", "/api/v1/alerts/{alert_id}/resolve"): "test_alerts_are_isolated",
+    ("GET", "/api/v1/products/{product_id}/explanation"): "test_explanations_are_isolated",
+    (
+        "POST",
+        "/api/v1/products/{product_id}/explanation/generate",
+    ): "test_explanations_are_isolated",
+    (
+        "GET",
+        "/api/v1/risk-snapshots/{snapshot_id}/explanation",
+    ): "test_explanations_are_isolated",
+    (
+        "POST",
+        "/api/v1/risk-snapshots/{snapshot_id}/explanation/generate",
+    ): "test_explanations_are_isolated",
     ("GET", "/api/v1/vendors"): "test_vendors_list_cannot_see_other_workspace",
     ("POST", "/api/v1/vendors"): "test_catalog_create_rejects_foreign_workspace_id",
     ("GET", "/api/v1/vendors/{vendor_id}"): "test_vendors_list_cannot_see_other_workspace",
@@ -143,6 +156,7 @@ def test_unsafe_routes_require_csrf_or_are_explicitly_exempt() -> None:
 def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
     import tests.integration.test_alerts as alerts_tests
     import tests.integration.test_catalog as catalog_tests
+    import tests.integration.test_explanations as explanation_tests
     import tests.integration.test_fx as fx_tests
     import tests.integration.test_identity as identity_tests
     import tests.integration.test_inventory as inventory_tests
@@ -161,6 +175,7 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
         risk_tests,
         fx_tests,
         alerts_tests,
+        explanation_tests,
     )
     app = create_app(build_settings())
     api_routes = [

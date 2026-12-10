@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** the boundaries below are the locked design from master-prompt Sections 5–7. The backend platform through Stage 11 (alert lifecycle) is implemented. Everything else in this document is **Proposed** unless a section says **Implemented**.
+**Status:** the boundaries below are the locked design from master-prompt Sections 5–7. The backend platform through Stage 12 (external OpenAI explanations) is implemented. Everything else in this document is **Proposed** unless a section says **Implemented**.
 
 ## System
 
@@ -25,20 +25,21 @@ FastAPI  /api/v1          Implemented: process, config, probes, error envelope,
     |                               sales CSV import,
     |                               orders, receipts, delivery performance,
     |                               causal risk snapshots and recalculation,
-    |                               seasonality/FX signals, alert lifecycle
-    |                     Proposed: explanations, SMTP notification delivery
+    |                               seasonality/FX signals, alert lifecycle,
+    |                               OpenAI explanation layer + deterministic fallback
+    |                     Proposed: SMTP notification delivery, frontend screens
     v
 PostgreSQL 16             Implemented: schema, append-only triggers,
     |                               Stage 4–7 ledger/order/job migrations,
     |                               Stage 9 seasonality seed, Stage 11 alert columns
     ^
-Worker (Implemented) -----+---- OpenAI (unverified); FX CBN optional; SMTP (Stage 13)
+Worker (Implemented) -----+---- OpenAI (optional, unverified live); FX CBN optional; SMTP (Stage 13)
     jobs FOR UPDATE SKIP LOCKED
 ```
 
 Tenancy is enforced in the application: a `TenantContext`, repositories that require it, composite foreign keys `(workspace_id, parent_id)`, and tests that try cross-workspace references. PostgreSQL row-level security is a future option and is not built.
 
-The workspace id used for authorisation comes from the server session, not from a body or URL field. That path is **Implemented** for the current user, workspace settings, onboarding, vendors, products, product–vendor links, stock adjustments, stock summary, sales imports, orders, receipts, vendor delivery performance, risk snapshots, FX status/manual/refresh, and alerts. Resource ids for later tenant data will be loaded through tenant-scoped repositories so another workspace's id is a 404. The schema rules that make cross-workspace foreign keys fail are **Implemented** and covered by database tests. PostgreSQL row-level security is still not enabled.
+The workspace id used for authorisation comes from the server session, not from a body or URL field. That path is **Implemented** for the current user, workspace settings, onboarding, vendors, products, product–vendor links, stock adjustments, stock summary, sales imports, orders, receipts, vendor delivery performance, risk snapshots, FX status/manual/refresh, alerts, and explanations. Resource ids for later tenant data will be loaded through tenant-scoped repositories so another workspace's id is a 404. The schema rules that make cross-workspace foreign keys fail are **Implemented** and covered by database tests. PostgreSQL row-level security is still not enabled.
 
 ## Backend layout
 
@@ -63,10 +64,11 @@ The workspace id used for authorisation comes from the server session, not from 
 - `modules/signals/` — seasonality dataset + FX providers (manual / CBN NFEM)
 - `modules/alerts/` — lifecycle sync from risk, acknowledge/resolve API, hysteresis and escalation
 - `modules/notifications/` — pending_delivery records only (SMTP deferred to Stage 13)
-- `modules/audit/repository.py` — append-only auth, settings, catalog, stock, onboarding, import, order, and alert events
-- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity through alerts isolation
+- `modules/explanations/` — request builder, OpenAI provider, validation, fallback, usage metering, job + API
+- `modules/audit/repository.py` — append-only auth, settings, catalog, stock, onboarding, import, order, alert, and explanation events
+- `backend/tests/` — unit tests, PostgreSQL schema/migration tests, identity through explanations isolation
 
-**Not started:** explanations, SMTP delivery, frontend screens, and isolation for explanation/usage APIs.
+**Not started:** SMTP delivery, frontend screens, and a dedicated AI-usage read API.
 
 Routers validate and authorise. Services hold business rules and take a `Clock`. Workspace repositories are the code that reads tenant rows, and they require `TenantContext`. Account tables are not tenant tables (D-017). Business code does not call `datetime.now()`.
 
@@ -108,7 +110,7 @@ The intended stack is React 18, TypeScript strict, Vite, React Router, TanStack 
 
 ## Worker (Implemented)
 
-The `jobs` table is claimed with `FOR UPDATE SKIP LOCKED`. Start with `python -m supplymind.worker` (or `supplymind-worker`). See D-024. Business job types for risk, mail, and explanations are not registered yet.
+The `jobs` table is claimed with `FOR UPDATE SKIP LOCKED`. Start with `python -m supplymind.worker` (or `supplymind-worker`). See D-024. Registered business types include `risk.recalculate_product`, `fx.refresh`, and `explanation.generate`. Mail delivery jobs wait for Stage 13.
 
 ## Deployment (not started)
 

@@ -1,6 +1,6 @@
 # Known limitations
 
-Honest gaps as of Stage 11 (alerts + `causal-1.0.0` risk).
+Honest gaps as of Stage 12 (explanations + alerts + `causal-1.0.0` risk).
 
 ## Product / data
 
@@ -24,7 +24,11 @@ Honest gaps as of Stage 11 (alerts + `causal-1.0.0` risk).
 - Causal edges are documented domain assumptions; Shapley shares are not proven unique causes.
 - `dowhy` / `pgmpy` are not used (D-026).
 - Alert email delivery is not operational; rows stay `pending_delivery` until Stage 13 SMTP.
-- Explanations and backtest harness are later stages.
+- Live OpenAI explanations require configured key, model, prices, and caps; default is deterministic fallback (D-028). No live model id was verified in CI.
+- `suggested_reorder_qty` is omitted from explanation requests until a verified formula exists.
+- Monthly AI caps remain product-unresolved (D-008); null caps keep live AI disabled.
+- OpenAI does not improve predictive accuracy; it only explains backend facts.
+- Backtest harness is a later stage.
 - Predictive accuracy claims require a measured backtest on stated data (Section 10.8); none claimed here.
 
 ## Platform

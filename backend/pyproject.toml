@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.115",
     "httpx>=0.27",
     "numpy>=2.5.5",
+    "openai>=3.66.0",
     "psycopg[binary]>=3.2",
     "pydantic-settings>=2.6",
     "pydantic>=2.10",

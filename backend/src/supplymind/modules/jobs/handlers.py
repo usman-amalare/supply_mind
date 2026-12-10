@@ -95,6 +95,43 @@ def _handle_fx_refresh(
     FxService(session, clock=clock, settings=settings).refresh()
 
 
+class ExplanationGeneratePayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    snapshot_id: str
+    input_hash: str | None = None
+
+
+def _handle_explanation_generate(
+    job: Job,
+    session: Session,
+    *,
+    clock: Clock,
+    settings: Settings,
+) -> None:
+    from uuid import UUID
+
+    from supplymind.modules.explanations.service import ExplanationService, PermanentMissing
+
+    if job.workspace_id is None:
+        raise PermanentJobError("explanation.generate requires workspace_id")
+    payload = ExplanationGeneratePayload.model_validate(job.payload)
+    try:
+        snapshot_id = UUID(payload.snapshot_id)
+    except ValueError as exc:
+        raise PermanentJobError("Invalid snapshot_id") from exc
+    try:
+        ExplanationService(
+            session,
+            TenantContext(job.workspace_id),
+            clock=clock,
+            settings=settings,
+            request_id=job.request_id,
+        ).generate_now(snapshot_id, input_hash=payload.input_hash)
+    except PermanentMissing as exc:
+        raise PermanentJobError(exc.code) from exc
+
+
 _REGISTRY: dict[str, JobTypeSpec] = {}
 
 
@@ -171,6 +208,15 @@ def _ensure_builtins() -> None:
                 payload_model=FxRefreshPayload,
                 handler=_handle_fx_refresh,
                 requires_workspace=False,
+            )
+        )
+    if "explanation.generate" not in _REGISTRY:
+        register_job_type(
+            JobTypeSpec(
+                name="explanation.generate",
+                payload_model=ExplanationGeneratePayload,
+                handler=_handle_explanation_generate,
+                requires_workspace=True,
             )
         )
 
