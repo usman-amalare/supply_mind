@@ -15,6 +15,7 @@ from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from supplymind import __version__
+from supplymind.api.openapi import install_custom_openapi
 from supplymind.api.router import api_router
 from supplymind.clock import Clock, SystemClock
 from supplymind.config import Settings, get_settings
@@ -231,4 +232,5 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
             expose_headers=["X-Request-ID"],
             max_age=600,
         )
+    install_custom_openapi(app)
     return app

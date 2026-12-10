@@ -173,6 +173,12 @@ Alert open/ack/resolve/auto-resolve; stock-out from medium+ bands; reorder-point
 
 Explanation generate rate limits + `Retry-After`; durable `ai_cap_blocked` and FX mutation audit events; `GET /api/v1/audit-logs` and `GET /api/v1/ai-usage` with isolation tests; access-log `duration_ms`; richer token-gated `/ops/jobs` aggregates; proxy/single-process limiter and worker-liveness documentation. Decisions: D-030–D-034. **No migration** (head remains `0007_notification_recipients`). Worker heartbeat **not** implemented (D-033). Live OpenAI/SMTP still unverified.
 
+## Stage 15 — OpenAPI contract freeze and TypeScript contracts
+
+**Status:** Implemented. **Date:** 2026-12-10.
+
+Custom OpenAPI metadata (session cookie, CSRF header, ops token, `Retry-After`, Decimal-as-string schemas); frozen `docs/openapi.json`; `openapi-typescript` → `frontend/src/api/schema.d.ts`; CI drift for OpenAPI and TS; human API docs updated. Decisions: D-035–D-039. **No migration.** No frontend screens (Stage 16). No Caddy (Stage 18).
+
 ## Later stages (Proposed, reconstructed)
 
 Do not start a stage until the previous one's acceptance criteria are recorded as passed.
@@ -184,7 +190,7 @@ Do not start a stage until the previous one's acceptance criteria are recorded a
 | 12 | Explanation provider, fallback, validation, cache, caps | **Done** (live model still unverified) |
 | 13 | Email notifications over SMTP. Mailpit locally. Delivery without credentials is a tested failure, not a fake send | **Done** (live SMTP unverified) |
 | 14 | Monitoring, audit completeness, rate limits on the expensive routes, bandit and pip-audit gate | **Done** (see Stage 14 section; worker heartbeat deferred) |
-| 15 | OpenAPI freeze for the built routes and generated TypeScript types | Stable routes from the stages above |
+| 15 | OpenAPI freeze for the built routes and generated TypeScript types | **Done** |
 | 16 | Frontend application, after those contracts | Stage 15 for the screens being built |
 | 17 | Playwright onboarding-to-alert path | Stages 15 and 16, plus the backend path under test |
 | 18 | Deployment assets (Caddy, backup, restore). Writing them is not deploying them | Stage 1 at minimum; production cutover is a separate explicit action |
@@ -214,7 +220,7 @@ The product brief's pilot (3–5 businesses for 4 weeks) and the "Naira rate upd
 
 ## Next valid stage
 
-Stage 15 — OpenAPI freeze for built routes and generated TypeScript types. Do not start frontend screens until those contracts. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
+Stage 16 — Frontend application screens against the frozen contracts. Keep regenerating `docs/openapi.json` and `frontend/src/api/schema.d.ts` when backend routes change. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
 
 ## Command log
 
@@ -418,4 +424,17 @@ Commands from `backend/` unless noted. GNU `make` still not installed; `make che
 - `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0. No issues identified. 13620 LOC scanned.
 - `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped.
 - `uv run pytest` — exit 0. **250 passed**, 1 warning, 219.39s. Live OpenAI and live SMTP not called.
+
+### Measured 2026-12-10 — Stage 15 (OpenAPI + TypeScript contracts)
+
+Commands from `backend/` unless noted. GNU `make` still not installed for local `make check`; equivalents and frontend npm scripts run directly. **No Alembic migration.**
+
+- `uv run python ../scripts/export_openapi.py` — exit 0. Wrote `docs/openapi.json` (**55 paths**, **84 schemas**).
+- `uv run python ../scripts/check_openapi_drift.py` — exit 0.
+- `uv run ruff check src tests` / `ruff format --check` — exit 0.
+- `uv run mypy` — exit 0 (`149` source files).
+- `uv run bandit -c pyproject.toml -r src/supplymind` — exit 0. No issues identified.
+- `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped.
+- `uv run pytest` — exit 0. **256 passed**, 1 warning, 154.51s.
+- From `frontend/`: `npm install` / `npm run generate:api` / `npm run check:api` — exit 0 (`openapi-typescript@7.10.1` → `src/api/schema.d.ts`).
 

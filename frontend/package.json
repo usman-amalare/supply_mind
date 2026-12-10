@@ -1,0 +1,13 @@
+{
+  "name": "supplymind-frontend-contracts",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Stage 15 OpenAPI TypeScript contract generation only. UI belongs to Stage 16.",
+  "scripts": {
+    "generate:api": "openapi-typescript ../docs/openapi.json -o src/api/schema.d.ts",
+    "check:api": "openapi-typescript ../docs/openapi.json -o src/api/schema.d.ts.generated && node ./scripts/compare-schema.mjs"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.10.1"
+  }
+}

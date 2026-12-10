@@ -446,3 +446,43 @@ The Stage 9 execution brief combines plan Stages 9 and 10 (signals + causal). En
 **Status:** Accepted. **Date:** 2026-12-10.
 
 Rate-limit keys continue to use the socket peer IP. `X-Forwarded-For` remains untrusted. Trusted-proxy client-IP extraction is deferred until a reverse-proxy deployment is configured. Documentation lives in `docs/SECURITY.md`. Multi-process shared limiting remains out of scope (no Redis).
+
+## D-035 — OpenAPI freeze policy (Stage 15)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+The FastAPI application remains the source of truth. `scripts/export_openapi.py` writes a deterministic `docs/openapi.json` (sorted keys, trailing newline). CI fails when the committed artifact drifts from `build_openapi_schema(app)`. Production continues to hide live `/openapi.json` (`APP_ENV=production`); the committed file is the contract for clients and generators.
+
+## D-036 — Cookie, CSRF, and ops security in OpenAPI (Stage 15)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+OpenAPI `components.securitySchemes` documents:
+
+- `SessionCookie` — apiKey in cookie named `SESSION_COOKIE_NAME` (default `supplymind_session`)
+- `CsrfHeader` — apiKey in header named `CSRF_HEADER_NAME` (default `X-CSRF-Token`)
+- `OpsToken` — apiKey in header `X-Ops-Token` for `/ops/jobs`
+
+Security requirements are applied from route dependency inspection (`get_auth_context`, `require_csrf`). GET routes do not advertise CSRF. Public auth/recovery routes advertise empty `security`. Documenting schemes does not replace runtime enforcement.
+
+Register/login document a `Set-Cookie` response header without example cookie values. Explanation generate `429` responses document `Retry-After`. `/ops/jobs` documents 401/404.
+
+## D-037 — Decimal JSON / OpenAPI representation (Stage 15)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+**Measured:** FastAPI `response_model` JSON already encodes Pydantic `Decimal` fields as **strings**. Request bodies historically accept number or string via Pydantic. Default OpenAPI schema emitted `number | string` (and optional `null`), which was misleading for clients.
+
+**Policy:** Contract documents Decimals as JSON **strings** (exact fixed-point for quantities and money). OpenAPI post-processing in `api/openapi.py` normalizes Decimal-like `anyOf` unions to `string` (or `string | null`). Runtime request acceptance of numeric JSON is unchanged; no database type changes. Prefer string decimals in new clients (D-005 remains the storage rule).
+
+## D-038 — Operations API in the frozen contract (Stage 15)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+`/ops/jobs`, `/health`, and `/ready` remain in `docs/openapi.json` because they are real application routes. They are not tenant workspace APIs. Frontend Stage 16 must not treat `/ops/jobs` as a product endpoint; it requires `X-Ops-Token`.
+
+## D-039 — TypeScript generation and CI drift (Stage 15)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+Tool: `openapi-typescript@7.10.1` (pinned in `frontend/package-lock.json`). Input: `docs/openapi.json`. Output: `frontend/src/api/schema.d.ts` (committed, never hand-edited). Minimal frontend package exists solely for generation. CI runs OpenAPI drift (`scripts/check_openapi_drift.py`) and `npm run check:api`. No React screens, routers, or state libraries in Stage 15.

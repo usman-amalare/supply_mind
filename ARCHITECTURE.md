@@ -107,9 +107,16 @@ Secrets have no code defaults. See `.env.example` and D-010.
 
 **Implemented:** JSON logs with `request_id`, without query strings. Access logs include non-negative `duration_ms` (monotonic clock), `http_status`, method, and path only. Unhandled errors return a generic message and no stack trace. Readiness failures do not return the driver exception text.
 
-## Frontend (not started)
+## API contract (Stage 15 — Implemented)
 
-The intended stack is React 18, TypeScript strict, Vite, React Router, TanStack Query, React Hook Form, Zod, Tailwind CSS, accessible UI primitives, and Recharts. Types will be generated from OpenAPI with `openapi-typescript` after the relevant contract is stable. No package is installed in this stage.
+- Source of truth: FastAPI app + `supplymind.api.openapi` customization (cookie/CSRF/ops security, `Retry-After`, Decimal-as-string schemas).
+- Frozen artifact: `docs/openapi.json` via `scripts/export_openapi.py`.
+- Generated TypeScript: `frontend/src/api/schema.d.ts` via `openapi-typescript`.
+- CI drift: `scripts/check_openapi_drift.py` and `frontend` `npm run check:api` (D-035–D-039).
+
+## Frontend (Stage 15 contracts only; UI not started)
+
+The intended product stack is React 18, TypeScript strict, Vite, React Router, TanStack Query, React Hook Form, Zod, Tailwind CSS, accessible UI primitives, and Recharts. Stage 15 installs only the minimal Node package needed to generate and drift-check API types. Screens belong to Stage 16.
 
 ## Worker (Implemented)
 

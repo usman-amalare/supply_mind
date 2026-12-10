@@ -88,3 +88,7 @@ Until that configuration exists, operators should treat socket-IP limiting as be
 ## Headers
 
 Responses set `X-Content-Type-Options`, `Referrer-Policy`, and a restrictive `Content-Security-Policy`. `Strict-Transport-Security` is set when `APP_ENV=production`. Caddy is not configured; that remains a later deployment task.
+
+## OpenAPI security metadata (Stage 15)
+
+`docs/openapi.json` documents `SessionCookie`, `CsrfHeader`, and `OpsToken` security schemes and attaches them to operations that use those controls at runtime (D-036). Documenting authentication in OpenAPI does **not** replace cookie validation, CSRF checks, or ops-token comparison in application code. Tenant isolation still comes only from the authenticated session workspace, never from a client-supplied workspace id.

@@ -1,10 +1,19 @@
 # API
 
-Backend routes through Stage 12 (external OpenAI explanations). Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
+Backend routes through Stage 14 (auditability / ops monitoring), with the Stage 15 OpenAPI contract freeze. Business paths are under `/api/v1`. JSON only unless noted (CSV upload is multipart). Operator job summary is outside `/api/v1` (see below).
 
 Errors use `{ "error": { "code", "message", "details"?, "request_id" } }`. `details` is omitted when there is nothing useful to add. Responses do not include stack traces, SQL, password hashes, or session tokens.
 
-`/docs` and `/openapi.json` are available outside production and disabled when `APP_ENV=production`.
+`/docs` and `/openapi.json` are available outside production and disabled when `APP_ENV=production`. The committed contract artifact is `docs/openapi.json` (regenerate with `scripts/export_openapi.py`). TypeScript types are generated to `frontend/src/api/schema.d.ts` via `openapi-typescript` (D-035–D-039).
+
+## Data conventions (Stage 15)
+
+- **Decimals (quantities and money):** JSON responses encode `Decimal` fields as **strings** (exact fixed-point). OpenAPI documents them as `string`. Clients should prefer sending decimal strings in requests; the backend still accepts numeric JSON for many request fields via Pydantic.
+- **Dates:** calendar `date` → `YYYY-MM-DD`. Timestamps → ISO-8601 `date-time` with timezone.
+- **UUIDs:** string `uuid` format.
+- **Pagination:** `{items, page, page_size, total}` with `page_size` ≤ 100.
+- **Nullability:** optional response fields use `null` when absent; OpenAPI uses `anyOf` with `null` where applicable.
+- **Tenancy:** workspace id is never accepted from the client as authority. It comes from the session membership.
 
 ## Session cookie
 
@@ -342,7 +351,9 @@ Authenticated. Latest explanation for the product's latest snapshot, or a pendin
 
 ### `POST /api/v1/products/{product_id}/explanation/generate`
 
-Authenticated + CSRF. Returns a cached explanation when `input_hash` matches. Otherwise persists deterministic fallback when OpenAI is not fully configured (or usage capped), or enqueues `explanation.generate` when live AI is allowed. Response: `{explanation?, status, message?, job_id?}`.
+Authenticated + CSRF. Rate-limited (`EXPLANATION_RATE_LIMIT_*`). Returns a cached explanation when `input_hash` matches. Otherwise persists deterministic fallback when OpenAI is not fully configured (or usage capped), or enqueues `explanation.generate` when live AI is allowed. Response: `{explanation?, status, message?, job_id?}`.
+
+`429` `rate_limited` with header `Retry-After` (seconds ≥ 1). Blocked requests do not call OpenAI or enqueue jobs.
 
 ### `GET /api/v1/risk-snapshots/{snapshot_id}/explanation`
 
@@ -350,7 +361,7 @@ Authenticated. Explanation for one snapshot. Foreign id → `404`.
 
 ### `POST /api/v1/risk-snapshots/{snapshot_id}/explanation/generate`
 
-Authenticated + CSRF. Same behaviour as the product generate route, scoped to the snapshot.
+Same auth, CSRF, rate limit, and `429`/`Retry-After` behaviour as the product generate route, scoped to the snapshot.
 
 Live OpenAI requires key, model, both prices, and both monthly caps (`explanations_configured()`). See D-028.
 
@@ -374,6 +385,33 @@ Body: `rate` (>0), `observed_on`, `rate_type`, optional `note`. Requires CSRF. S
 
 Requires CSRF. When `FX_PROVIDER=manual`, does not call the network and keeps last good value. When `cbn_nfem`, fetches CBN NFEM and upserts by `(pair, rate_type, observed_on, source)`.
 
+## Audit and AI usage (Stage 14)
+
+Tenant-scoped reads. Workspace comes from the session only. No CSRF on these GET routes.
+
+### `GET /api/v1/audit-logs`
+
+Query: `page` (≥1), `page_size` (1–100, default 20), optional allowlisted filters `action`, `entity_type`. Ordered by `created_at` desc, `id` desc. Response: page of `{id, action, entity_type, entity_id?, actor?, before?, after?, request_id?, created_at}`. No mutation/delete endpoints.
+
+### `GET /api/v1/ai-usage`
+
+Current billing-period usage for the session workspace: `period_start`, `period_end`, `requests`, `prompt_tokens`, `completion_tokens`, `estimated_cost` (string decimal), `blocked_requests`, `token_cap`, `cost_cap`, `live_ai_allowed`. Caps may be `null` when unconfigured (live AI gated off).
+
+## Operations (not a frontend workspace API)
+
 ### `GET /ops/jobs`
 
-Operator queue summary. Outside `/api/v1`. Requires configured `OPS_TOKEN` and header `X-Ops-Token`. When `OPS_TOKEN` is empty, returns `404`. Wrong token → `401`. Response: `{counts: {pending, running, succeeded, failed, cancelled}, generated_at, registered_job_types}`.
+Operator queue summary. **Outside `/api/v1`.** Requires configured `OPS_TOKEN` and header `X-Ops-Token`. When `OPS_TOKEN` is empty, returns `404`. Wrong/missing token → `401`.
+
+Response includes:
+
+- `counts`: `{pending, running, succeeded, failed, cancelled}`
+- `generated_at`
+- `registered_job_types`
+- `by_job_type`, `failed_by_job_type`
+- `retry_exhausted`, `abandoned_running`
+- `notifications`: status aggregates
+- `deferred_reasons` (safe reason codes only)
+- `smtp_related_failures`
+
+Does not return recipient emails, message bodies, prompts, credentials, or raw exception traces. Frontend product UI must not call this endpoint.

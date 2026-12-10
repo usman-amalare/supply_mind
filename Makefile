@@ -1,4 +1,4 @@
-.PHONY: setup lint format typecheck test test-backend test-frontend e2e migrate dev worker check audit
+.PHONY: setup lint format typecheck test test-backend test-frontend e2e migrate dev worker check audit export-openapi check-openapi generate-api check-api
 
 setup:
 	cd backend && uv sync --all-groups
@@ -20,8 +20,8 @@ test-backend:
 test: test-backend
 
 test-frontend:
-	@echo "Frontend tests are not runnable: the frontend package has not been initialized."
-	@exit 1
+	@echo "Frontend UI tests are Stage 16. Stage 15 only checks generated API contracts."
+	cd frontend && npm ci && npm run check:api
 
 e2e:
 	@echo "End-to-end tests are not runnable: Playwright has not been initialized."
@@ -36,7 +36,19 @@ dev:
 worker:
 	cd backend && uv run python -m supplymind.worker
 
-check: lint typecheck test-backend audit
+export-openapi:
+	cd backend && uv run python ../scripts/export_openapi.py
+
+check-openapi:
+	cd backend && uv run python ../scripts/check_openapi_drift.py
+
+generate-api: export-openapi
+	cd frontend && npm ci && npm run generate:api
+
+check-api:
+	cd frontend && npm ci && npm run check:api
+
+check: lint typecheck test-backend audit check-openapi check-api
 
 audit:
 	cd backend && uv run bandit -c pyproject.toml -r src/supplymind

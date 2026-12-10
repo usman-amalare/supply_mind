@@ -1,11 +1,21 @@
 # Scripts
 
-**Status: Not started.**
+## Contract export (Stage 15)
 
-Planned later, and not written yet:
+| Script | Purpose |
+|---|---|
+| `export_openapi.py` | Write deterministic `docs/openapi.json` from the FastAPI app |
+| `check_openapi_drift.py` | Exit non-zero if the committed OpenAPI artifact is stale |
 
-- a synthetic demo seed, labelled synthetic wherever it appears
-- reference-case tools for the risk engine
-- `scripts/run_backtest.py` as specified in Section 10.8
+```bash
+cd backend && uv run python ../scripts/export_openapi.py
+cd backend && uv run python ../scripts/check_openapi_drift.py
+```
 
-No script here has been run, and none should be treated as evidence about forecast accuracy.
+Uses test-safe settings via `tests.support.build_settings`. Does not require a live database connection for schema export.
+
+## Not started
+
+- Synthetic demo seed (must stay labelled synthetic)
+- Risk-engine reference-case tools
+- `scripts/run_backtest.py` (Section 10.8)
