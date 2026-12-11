@@ -26,6 +26,10 @@ Register, login, and the two password-reset posts do not require a CSRF header. 
 
 CORS allows only origins listed in `FRONTEND_ORIGINS`, with credentials. `*` is rejected at startup.
 
+## Platform administration (D-042)
+
+Platform administrators are distinct from workspace owners. Privilege is `users.is_platform_admin`, granted only via the operator CLI (`python -m supplymind.cli.grant_platform_admin`), never via public registration. Routes under `/api/v1/platform-admin/*` use `PlatformAdminContext` (session cookie + flag) and `require_platform_csrf`. Workspace membership is not consulted for these routes. `/ops/jobs` and `OPS_TOKEN` / `X-Ops-Token` must not appear in browser code or frontend env. Suspended workspaces (`workspaces.suspended_at`) are refused by `get_auth_context` with `workspace_suspended`; platform-admin routes remain available. Responses never include password hashes, session secrets, AI keys, SMTP passwords, or the ops token.
+
 ## Tenancy
 
 A workspace is the tenant. The id is loaded from the authenticated user's owner membership. It is not taken from a body, query, header, or path.

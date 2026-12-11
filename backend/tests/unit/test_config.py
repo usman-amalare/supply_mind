@@ -55,7 +55,38 @@ def test_explanations_require_key_model_prices_and_caps() -> None:
         ai_monthly_token_cap=1000,
         ai_monthly_cost_cap=Decimal("5"),
     )
+    assert settings.ai_provider == "openai"
     assert settings.explanations_configured() is True
+    assert settings.openai_explanations_configured() is True
+    assert settings.gemini_explanations_configured() is False
+
+
+def test_gemini_explanations_require_key_model_prices_and_caps() -> None:
+    settings = build_settings(
+        ai_provider="gemini",
+        gemini_api_key="test-gemini-key",
+        gemini_model="configured-by-env",
+        openai_price_input_per_m=Decimal("1"),
+        openai_price_output_per_m=Decimal("2"),
+        ai_monthly_token_cap=1000,
+        ai_monthly_cost_cap=Decimal("5"),
+    )
+    assert settings.explanations_configured() is True
+    assert settings.gemini_explanations_configured() is True
+    assert settings.openai_explanations_configured() is False
+
+
+def test_gemini_provider_selected_without_gemini_key_is_not_configured() -> None:
+    settings = build_settings(
+        ai_provider="gemini",
+        openai_api_key="test-key",
+        openai_model="configured-by-env",
+        openai_price_input_per_m=Decimal("1"),
+        openai_price_output_per_m=Decimal("2"),
+        ai_monthly_token_cap=1000,
+        ai_monthly_cost_cap=Decimal("5"),
+    )
+    assert settings.explanations_configured() is False
 
 
 def test_one_openai_price_without_the_other_is_rejected() -> None:

@@ -25,8 +25,8 @@ from supplymind.modules.explanations.hashing import explanation_input_hash
 from supplymind.modules.explanations.models import Explanation
 from supplymind.modules.explanations.provider import (
     FallbackExplanationProvider,
-    OpenAIExplanationProvider,
     run_provider,
+    select_live_provider,
 )
 from supplymind.modules.explanations.repository import ExplanationRepository
 from supplymind.modules.explanations.schemas import (
@@ -112,8 +112,8 @@ class ExplanationService:
                 reason = "usage_cap_reached"
                 message = "AI explanations paused: usage limit reached"
             else:
-                reason = "openai_not_configured"
-                message = "OpenAI explanations are not configured; using deterministic fallback."
+                reason = "ai_not_configured"
+                message = "Live AI explanations are not configured; using deterministic fallback."
             result = run_provider(FallbackExplanationProvider(reason=reason), request)
             row = self._persist(snapshot, input_hash, request, result)
             self._session.commit()
@@ -153,10 +153,10 @@ class ExplanationService:
                 self._usage.record_blocked()
                 reason = "usage_cap_reached"
             else:
-                reason = "openai_not_configured"
+                reason = "ai_not_configured"
             result = run_provider(FallbackExplanationProvider(reason=reason), request)
         else:
-            result = run_provider(OpenAIExplanationProvider(self._settings), request)
+            result = run_provider(select_live_provider(self._settings), request)
             if result.source == "ai":
                 # Re-check after the call with actual tokens before recording.
                 if self._usage.would_exceed(
@@ -212,7 +212,7 @@ class ExplanationService:
             message=(
                 "No cached explanation for the current risk inputs."
                 if self._usage.live_ai_allowed()
-                else "OpenAI explanations are not configured."
+                else "Live AI explanations are not configured."
             ),
         )
 

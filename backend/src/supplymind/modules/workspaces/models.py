@@ -70,6 +70,11 @@ class Workspace(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         server_default=text("'company'"),
     )
     onboarding_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    suspended_reason: Mapped[str | None] = mapped_column(String(500))
+    suspended_by_user_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id")
+    )
 
 
 class Membership(UUIDPrimaryKeyMixin, WorkspaceIdMixin, TimestampMixin, Base):
@@ -94,6 +99,7 @@ Index(
     unique=True,
     postgresql_where=text("role = 'owner'"),
 )
+Index("ix_workspaces_suspended_at", Workspace.suspended_at)
 
 
 class WorkspaceSettings(UUIDPrimaryKeyMixin, TimestampMixin, Base):

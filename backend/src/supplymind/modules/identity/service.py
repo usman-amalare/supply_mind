@@ -214,7 +214,7 @@ class IdentityService:
         *,
         session_id: UUID,
         user_id: UUID,
-        workspace_id: UUID,
+        workspace_id: UUID | None,
         request_id: str | None,
     ) -> None:
         record = self._accounts.get_session(session_id)

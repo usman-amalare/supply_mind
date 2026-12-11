@@ -78,6 +78,7 @@ class Worker:
             cycles += 1
             recovered = self.recover_abandoned()
             self.stats.recovered += recovered
+            self._beat()
             processed = self.run_once()
             if self._max_cycles is not None and cycles >= self._max_cycles:
                 break
@@ -95,6 +96,24 @@ class Worker:
             self.stats.recovered,
         )
         return self.stats
+
+    def _beat(self) -> None:
+        from supplymind.modules.jobs.heartbeat import upsert_worker_heartbeat
+
+        session = self._session_factory()
+        try:
+            upsert_worker_heartbeat(
+                session,
+                worker_id=self._worker_id,
+                hostname=socket.gethostname(),
+                now=self._clock.now(),
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+            _logger.warning("worker heartbeat failed worker_id=%s", self._worker_id, exc_info=True)
+        finally:
+            session.close()
 
     def recover_abandoned(self) -> int:
         timeout = timedelta(seconds=self._settings.job_lock_timeout_seconds)

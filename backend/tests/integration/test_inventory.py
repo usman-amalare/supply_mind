@@ -371,58 +371,76 @@ def test_duplicate_initial_is_rejected_by_database(
 
 
 def test_migration_backfill_and_downgrade(database_url: str) -> None:
+    """Insert legacy rows with SQL so ORM models with later columns do not break 0001."""
+    from supplymind.core.ids import new_id
+    from sqlalchemy import text
+
     downgrade(database_url, "0001_initial_schema")
     engine = make_engine(database_url)
-    session = make_session_factory(engine)()
+    workspace_id = new_id()
+    product_id = new_id()
     try:
-        from supplymind.core.ids import new_id
-        from supplymind.modules.workspaces.models import Workspace
-
-        workspace = Workspace(id=new_id(), name="Legacy", timezone="Africa/Lagos", currency="NGN")
-        session.add(workspace)
-        session.flush()
-        product = Product(
-            id=new_id(),
-            workspace_id=workspace.id,
-            sku="LEGACY-1",
-            name="Legacy",
-            unit="ea",
-            current_stock=Decimal("7.000"),
-            reorder_threshold=Decimal("1"),
-        )
-        session.add(product)
-        session.commit()
-        product_id = product.id
-        workspace_id = workspace.id
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO workspaces (id, name, timezone, currency, onboarding_step)
+                    VALUES (:id, 'Legacy', 'Africa/Lagos', 'NGN', 'company')
+                    """
+                ),
+                {"id": workspace_id},
+            )
+            connection.execute(
+                text(
+                    """
+                    INSERT INTO products (
+                        id, workspace_id, sku, name, unit,
+                        current_stock, reorder_threshold
+                    )
+                    VALUES (
+                        :id, :workspace_id, 'LEGACY-1', 'Legacy', 'ea',
+                        7.000, 1
+                    )
+                    """
+                ),
+                {"id": product_id, "workspace_id": workspace_id},
+            )
     finally:
-        session.close()
         engine.dispose()
 
-    migrate(database_url, "head")
-    with db_session(database_url) as session:
-        rows = list(
-            session.scalars(select(StockAdjustment).where(StockAdjustment.product_id == product_id))
-        )
-        assert len(rows) == 1
-        assert rows[0].reason == StockReason.INITIAL
-        assert rows[0].source_ref == "stage4_backfill"
-        assert rows[0].balance_after == Decimal("7.000")
-        stored = session.get(Product, product_id)
-        assert stored is not None
-        assert stored.current_stock == Decimal("7.000")
+    try:
+        migrate(database_url, "head")
+        with db_session(database_url) as session:
+            rows = list(
+                session.scalars(
+                    select(StockAdjustment).where(StockAdjustment.product_id == product_id)
+                )
+            )
+            assert len(rows) == 1
+            assert rows[0].reason == StockReason.INITIAL
+            assert rows[0].source_ref == "stage4_backfill"
+            assert rows[0].balance_after == Decimal("7.000")
+            stored = session.get(Product, product_id)
+            assert stored is not None
+            assert stored.current_stock == Decimal("7.000")
 
-    downgrade(database_url, "0001_initial_schema")
-    with db_session(database_url) as session:
-        # Downgrade keeps baseline rows; only drops Stage 4 constraints/index.
-        rows = list(
-            session.scalars(select(StockAdjustment).where(StockAdjustment.product_id == product_id))
-        )
-        assert len(rows) == 1
-        stored = session.get(Product, product_id)
-        assert stored is not None
-        assert stored.workspace_id == workspace_id
+        downgrade(database_url, "0001_initial_schema")
+        with engine.connect() as connection:
+            # Avoid ORM models (post-0001 columns) while schema is at 0001.
+            count = connection.execute(
+                text("SELECT count(*) FROM stock_adjustments WHERE product_id = :id"),
+                {"id": product_id},
+            ).scalar()
+            assert int(count or 0) == 1
+            ws = connection.execute(
+                text("SELECT workspace_id FROM products WHERE id = :id"),
+                {"id": product_id},
+            ).scalar()
+            assert ws == workspace_id
+    finally:
+        # Always restore shared session DB for later tests.
+        migrate(database_url, "head")
 
-    migrate(database_url, "head")
     with db_session(database_url) as session:
         rows = list(
             session.scalars(

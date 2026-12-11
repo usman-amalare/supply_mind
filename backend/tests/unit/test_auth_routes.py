@@ -103,6 +103,42 @@ ISOLATION_TESTS = {
         "/api/v1/products/{product_id}/stock-adjustments",
     ): "test_stock_routes_are_isolated",
     ("GET", "/api/v1/products/{product_id}/stock"): "test_stock_summary_isolation",
+    ("GET", "/api/v1/platform-admin/me"): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/csrf"): "test_platform_admin_authorization",
+    ("POST", "/api/v1/platform-admin/logout"): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/overview"): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/workspaces"): "test_platform_admin_authorization",
+    (
+        "GET",
+        "/api/v1/platform-admin/workspaces/{workspace_id}",
+    ): "test_platform_admin_authorization",
+    (
+        "POST",
+        "/api/v1/platform-admin/workspaces/{workspace_id}/suspend",
+    ): "test_platform_admin_authorization",
+    (
+        "POST",
+        "/api/v1/platform-admin/workspaces/{workspace_id}/reactivate",
+    ): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/users"): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/users/{user_id}"): "test_platform_admin_authorization",
+    (
+        "POST",
+        "/api/v1/platform-admin/users/{user_id}/suspend",
+    ): "test_platform_admin_authorization",
+    (
+        "POST",
+        "/api/v1/platform-admin/users/{user_id}/reactivate",
+    ): "test_platform_admin_authorization",
+    (
+        "POST",
+        "/api/v1/platform-admin/users/{user_id}/revoke-sessions",
+    ): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/ai-usage"): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/jobs/summary"): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/health"): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/audit-logs"): "test_platform_admin_authorization",
+    ("GET", "/api/v1/platform-admin/settings"): "test_platform_admin_authorization",
 }
 
 
@@ -158,9 +194,9 @@ def test_unsafe_routes_require_csrf_or_are_explicitly_exempt() -> None:
             continue
         names = _dependency_names(route)
         if path in CSRF_EXEMPT_PATHS:
-            assert "require_csrf" not in names, path
+            assert "require_csrf" not in names and "require_platform_csrf" not in names, path
         else:
-            assert "require_csrf" in names, path
+            assert "require_csrf" in names or "require_platform_csrf" in names, path
 
 
 def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
@@ -175,6 +211,7 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
     import tests.integration.test_orders as orders_tests
     import tests.integration.test_risk as risk_tests
     import tests.integration.test_sales as sales_tests
+    import tests.integration.test_platform_admin as platform_admin_tests
     import tests.integration.test_stage14_security_ops as stage14_tests
 
     modules = (
@@ -190,6 +227,7 @@ def test_new_api_routes_are_auth_or_have_an_isolation_test() -> None:
         explanation_tests,
         notifications_tests,
         stage14_tests,
+        platform_admin_tests,
     )
     app = create_app(build_settings())
     api_routes = [

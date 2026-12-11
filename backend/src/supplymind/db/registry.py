@@ -8,6 +8,7 @@ from supplymind.modules.catalog.models import Product, ProductVendor, Vendor
 from supplymind.modules.explanations.models import AiUsage, Explanation
 from supplymind.modules.identity.models import PasswordResetToken, Session, User
 from supplymind.modules.inventory.models import StockAdjustment
+from supplymind.modules.jobs.heartbeat import WorkerHeartbeat
 from supplymind.modules.jobs.models import Job
 from supplymind.modules.notifications.models import Notification, NotificationRecipient
 from supplymind.modules.orders.models import Order, OrderLine
@@ -41,6 +42,7 @@ __all__ = [
     "StockAdjustment",
     "User",
     "Vendor",
+    "WorkerHeartbeat",
     "Workspace",
     "WorkspaceSettings",
 ]

@@ -56,7 +56,7 @@ class OpenAIExplanationProvider:
         self._open_until = 0.0
 
     async def explain(self, request: ExplanationRequest) -> ProviderResult:
-        if not self._settings.explanations_configured():
+        if not self._settings.openai_explanations_configured():
             return build_fallback_result(request, reason="openai_not_configured")
         if time.monotonic() < self._open_until:
             return build_fallback_result(request, reason="circuit_open")
@@ -176,6 +176,15 @@ def estimate_cost(
     inp = (Decimal(prompt_tokens) / Decimal(1_000_000)) * settings.openai_price_input_per_m
     out = (Decimal(completion_tokens) / Decimal(1_000_000)) * settings.openai_price_output_per_m
     return (inp + out).quantize(Decimal("0.000001"))
+
+
+def select_live_provider(settings: Settings) -> ExplanationProvider:
+    """Configuration-driven live adapter. Caps and fallback remain outside this helper."""
+    if settings.ai_provider == "gemini":
+        from supplymind.modules.explanations.gemini_provider import GeminiExplanationProvider
+
+        return GeminiExplanationProvider(settings)
+    return OpenAIExplanationProvider(settings)
 
 
 def run_provider(provider: ExplanationProvider, request: ExplanationRequest) -> ProviderResult:

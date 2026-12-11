@@ -1,0 +1,271 @@
+@import "tailwindcss";
+
+@theme {
+  /* SupplyMind workspace + marketing palette (existing, unchanged) */
+  --color-navy: #102a56;
+  --color-blue: #2563eb;
+  --color-tint: #eff6ff;
+  --color-page: #f8fafc;
+  --color-ink: #0f172a;
+  --color-muted: #55657d;
+  --color-line: #e2e8f0;
+
+  /* Platform-admin design system — reference: design_guide.md */
+  --color-primary: #0006b2;
+  --color-primary-hover: #00058a;
+  --color-primary-light: #eef0ff;
+  --color-accent: #d2b48c;
+  --color-accent-hover: #b8986c;
+  --color-accent-light: #f5efe6;
+  --color-canvas: #f4f6f8;
+  --color-input: #f3f4f6;
+  --color-deep: #2d0573;
+  --color-steel: #555555;
+  --color-success: #10b981;
+  --color-success-strong: #059669;
+  --color-success-soft: #ecfdf5;
+  --color-danger: #dc2626;
+  --color-danger-soft: #fef2f2;
+  --color-info: #2563eb;
+  --color-info-soft: #eff6ff;
+  --color-warning: #ca8a04;
+  --color-warning-soft: #fefce8;
+
+  /* /app workspace redesign — white surfaces on a light cool-grey canvas, one accent.
+     Scoped to the /app shell via `.app-scope`; marketing and /admin are unaffected. */
+  --color-app-canvas: #f6f7f9;
+  --color-app-ink: #17202e;
+  --color-app-muted: #5b6675;
+  --color-app-line: #e4e7ec;
+  --color-app-accent: #1f5edb;
+  --color-app-accent-hover: #1a4fba;
+  --color-app-accent-soft: #edf3fe;
+  --color-app-critical: #b42318;
+  --color-app-high: #d92d20;
+  --color-app-medium: #b54708;
+  --color-app-medium-soft: #fdf3e7;
+  --color-app-low: #067647;
+  --color-app-low-soft: #e9f6f0;
+
+  --font-sans: "Schibsted Grotesk Variable", system-ui, sans-serif;
+  --font-primary: "Mulish Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-secondary: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --shadow-soft: 0 4px 20px -2px rgb(0 0 0 / 0.02), 0 2px 6px -1px rgb(0 0 0 / 0.01);
+  --shadow-panel: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-lift: 0 12px 30px -4px rgb(0 6 178 / 0.16), 0 4px 12px -2px rgb(0 0 0 / 0.02);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+section[id] {
+  scroll-margin-top: 5rem;
+}
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+}
+:focus-visible {
+  outline: 3px solid #3b82f6;
+  outline-offset: 3px;
+}
+
+/* Platform-admin scope: soft brand focus ring instead of the marketing outline. */
+.admin-scope {
+  font-family: var(--font-primary);
+  color: #374151;
+}
+.admin-scope :focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.admin-scope h1,
+.admin-scope h2,
+.admin-scope h3 {
+  font-family: var(--font-secondary);
+}
+
+/* /app workspace scope: light cool-grey canvas, 14px body text, tabular figures,
+   and the single accent used for primary actions and focus rings. */
+.app-scope {
+  background: var(--color-app-canvas);
+  color: var(--color-app-ink);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.app-scope :focus-visible {
+  outline: 2px solid var(--color-app-accent);
+  outline-offset: 2px;
+}
+
+/* /app primary action + surface, so the workspace keeps one accent and thin borders. */
+@utility app-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--color-app-accent);
+  color: #fff;
+  font-weight: 600;
+  padding: 0.5rem 0.875rem;
+  &:hover {
+    background: var(--color-app-accent-hover);
+  }
+}
+@utility app-card {
+  border: 1px solid var(--color-app-line);
+  background: #fff;
+  border-radius: 0.5rem;
+}
+
+/* Marketing / workspace utilities (existing, unchanged) */
+@utility wrap {
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+}
+@utility card {
+  border: 1px solid var(--color-line);
+  background: #fff;
+  border-radius: 1rem;
+  padding: 1.5rem;
+}
+@utility h2 {
+  font-size: clamp(1.9rem, 4vw, 2.75rem);
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+@utility btn {
+  display: inline-block;
+  border-radius: 0.6rem;
+  background: var(--color-blue);
+  color: #fff;
+  font-weight: 600;
+  padding: 0.7rem 1.25rem;
+  &:hover {
+    background: var(--color-navy);
+  }
+}
+
+/* ---- Platform-admin motion (design_guide.md §H) ---- */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes modalSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+@keyframes softPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-fade-in {
+  animation: fadeIn 0.4s ease-out both;
+}
+.animate-scale-in {
+  animation: scaleIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-modal-in {
+  animation: modalSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-shimmer {
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+.animate-soft-pulse {
+  animation: softPulse 1.8s ease-in-out infinite;
+}
+.animate-delay-100 {
+  animation-delay: 0.1s;
+}
+.animate-delay-200 {
+  animation-delay: 0.2s;
+}
+.animate-delay-300 {
+  animation-delay: 0.3s;
+}
+.animate-delay-400 {
+  animation-delay: 0.4s;
+}
+
+/* Quiet, thin scrollbars inside the admin scope (sidebar, tables, menus). */
+.admin-scope .custom-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #d1d5db transparent;
+}
+.admin-scope .custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.admin-scope .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 9999px;
+}
+.admin-scope .custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-fade-in-up,
+  .animate-fade-in,
+  .animate-scale-in,
+  .animate-modal-in,
+  .animate-shimmer,
+  .animate-soft-pulse {
+    animation: none !important;
+  }
+}

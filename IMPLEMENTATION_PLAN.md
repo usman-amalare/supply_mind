@@ -218,9 +218,47 @@ The product brief's pilot (3–5 businesses for 4 weeks) and the "Naira rate upd
 - Worker liveness is not probed by `/health` or `/ready` (D-033).
 - `TRUNCATE` on append-only tables is not blocked (D-011).
 
+## Stage 16 — Frontend foundation / product integration (in progress)
+
+**Status:** Partial — API-wired workspace screens + Gemini adapter. **Date:** 2026-12-10.
+
+Next.js App Router (D-040). Stage 15 contracts preserved. **16B1:** cookie session + CSRF. Subsequent work: typed API service modules; onboarding wizard; live Overview / inventory / products / suppliers / sales / orders / risk / alerts / insights / settings; `/admin` documents missing platform APIs (no fake admin). Demo identity removed from live screens. Reports API still **MISSING**. Platform admin role/APIs still **MISSING**.
+
+**D-041:** `AI_PROVIDER=openai|gemini` with `GeminiExplanationProvider` (`google-genai`). OpenAI retained. Live Gemini connectivity **UNVERIFIED** without configured key/model smoke test.
+
+**D-042:** Platform administration — `users.is_platform_admin`, workspace suspension, `/api/v1/platform-admin/*`, `/admin/*` AdminGate (not WorkspaceGate). Ops token remains server-only. Migration `0008_platform_admin`. Provision via `python -m supplymind.cli.grant_platform_admin`.
+
+## Stage 16B — Platform-admin dashboard visual redesign
+
+**Status:** Implemented (visual parity vs the reference screenshots **UNVERIFIED**). **Date:** 2026-12-11.
+
+Redesigns the existing `/admin/*` surface (D-042) to the Omnipure-derived design system in `design_guide.md`. **Frontend-only. No backend, OpenAPI, or Alembic change.** Decision: D-043.
+
+- Design tokens, Mulish/Inter/mono typography, layered soft shadows, and reduced-motion animations added to `frontend/src/app/globals.css` (`@theme`, `.admin-scope`); fonts imported in `frontend/src/app/layout.tsx`.
+- Shell (`AdminShell.tsx`): light sidebar with grouped nav (OVERVIEW / PLATFORM / MONITORING / SECURITY / CONFIGURATION), solid-primary active pill, sticky header with breadcrumb + admin menu, responsive collapsed/mobile drawer.
+- 9 admin pages + Workspace/User detail pages reworked: Overview, Workspaces (+`[id]`), Users (+`[id]`), AI Usage, Background Jobs, System Health, Audit Logs, Settings.
+- Reusable components: `StatusBadge`, `SectionCard`, `AdminPageHeader`, `MetricCard`, `TableCard`, `Modal`, plus `feedback.tsx`, `controls.tsx`, `panels.tsx`, `charts.tsx`, and `src/lib/cx.ts`. No new dependency.
+- Honest states preserved: missing endpoints render an explicit unavailable panel; unmeasured values are labelled. No demo/synthetic data introduced.
+
+**Reference gap:** `design_guide.md` was inspected; the Omnipure dashboard screenshots were **not found in the workspace** (only library image assets exist). The primary visual acceptance target could not be compared directly (D-043).
+
+**Not acceptance of this stage:** a pixel-match against the absent screenshots; any backend/API change; redesign of the business workspace (`/app/*`).
+
+### Measured 2026-12-11 — Stage 16B (admin visual redesign)
+
+Commands from `frontend/` unless noted. Live stack: Docker Postgres + Mailpit, API on `:8000`, dev web on `:3000`. `git` branch `main`, HEAD `2dfbffe`, nothing committed.
+
+- `npm run typecheck` — exit 0.
+- `npm test -- --run` — exit 0. **11 passed** (`src/lib/api/client.test.ts`).
+- `npm run check:api` — exit 0 (`TypeScript API contract matches docs/openapi.json`).
+- `npm run build` — exit 0 (Next.js 16.5.1, **24 routes** incl. all `/admin/*`).
+- `npm run lint` — alias of `tsc --noEmit`; no ESLint configured (unchanged).
+- `$env:E2E_BASE_URL="http://127.0.0.1:3000"; npx playwright test e2e/public-routes.spec.ts` — **1 failed / 3 passed**. The single failure is `public-routes.spec.ts:16` (`unauthenticated /app does not show workspace shell`), which asserts the **offline-only** "session check failed" card. With the API reachable, `/app` correctly redirects unauthenticated users to `/sign-in` (documented in the spec's own comment). Environment-dependent, pre-existing, and unrelated to `/admin`. Confirmed against the production build (`next start`, port 3100): `/app` → `/sign-in`.
+- Browser inspection via Playwright (real DOM, authenticated platform admin): desktop 1440, tablet 834, mobile 390; all 9 admin pages + Workspace/User detail captured and compared against the spoken design direction. Heading audit: exactly one `h1` per page. No page/console errors during authenticated browsing.
+
 ## Next valid stage
 
-Stage 16 — Frontend application screens against the frozen contracts. Keep regenerating `docs/openapi.json` and `frontend/src/api/schema.d.ts` when backend routes change. New `/api/v1` tenant routes must add an isolation test or `tests/unit/test_auth_routes.py` fails.
+Full pytest + frontend E2E against live stack; optional live Gemini smoke; reports API still missing. Keep regenerating OpenAPI + `schema.d.ts` when backend routes change. If the Omnipure screenshots become available, complete the pending screenshot-parity pass (D-043).
 
 ## Command log
 
@@ -437,4 +475,55 @@ Commands from `backend/` unless noted. GNU `make` still not installed for local 
 - `uv run pip-audit` — exit 0. `No known vulnerabilities found`. Local package `supplymind` skipped.
 - `uv run pytest` — exit 0. **256 passed**, 1 warning, 154.51s.
 - From `frontend/`: `npm install` / `npm run generate:api` / `npm run check:api` — exit 0 (`openapi-typescript@7.10.1` → `src/api/schema.d.ts`).
+
+### Measured 2026-12-10 — Stage 16 foundation (Next.js integration)
+
+Commands from `frontend/` unless noted. **No backend or Alembic changes.** `newfrontend/` retained as reference until cleanup.
+
+- `npm install` — exit 0. Resolved `next@16.5.1`, `react@19.3.1`, `lucide-react@1.89.0`, `tailwindcss@4.3.5`, `typescript@5.8.3`, `openapi-typescript@7.10.1`.
+- `npm run typecheck` — exit 0.
+- `npm run check:api` — exit 0 (`TypeScript API contract matches docs/openapi.json`).
+- `npm run build` — exit 0 (Next.js 16.5.1). Routes: `/`, `/sign-in`, `/sign-up`, `/app`.
+- `npm run lint` / `next lint` — **not configured** (no ESLint script in this package; typecheck + build are the frontend gates).
+
+### Measured 2026-12-10 — Frontend consolidation (landing + dashboard)
+
+Commands from `frontend/`. **No backend/OpenAPI/Alembic changes.** Sources: landing from canonical `frontend/` (design parity with `newfrontend/` / dashboard-package marketing); dashboard from `supplymind-with-dashboard/frontend`.
+
+- `npm run typecheck` — exit 0.
+- `npm run check:api` — exit 0.
+- `npm run build` — exit 0. Routes: `/`, `/sign-in`, `/sign-up`, `/app`, `/app/inventory`, `/app/inventory/[sku]`, `/app/risk`, `/app/alerts`, `/app/suppliers`.
+- After verification: removed redundant `newfrontend/` and `supplymind-with-dashboard/`.
+
+### Measured 2026-12-10 — Stage 16B1 (auth / session / protected workspace)
+
+Commands from `frontend/`. **No backend/OpenAPI/Alembic changes.** Live browser↔API auth against a running backend was **not** executed in this session.
+
+- `npm install` — exit 0 (added `vitest@3.2.x`).
+- `npm run test` — exit 0. **11 passed** (`src/lib/api/client.test.ts`).
+- `npm run typecheck` — exit 0.
+- `npm run check:api` — exit 0.
+- `npm run build` — exit 0.
+
+### Measured 2026-12-10 — Product integration + Gemini adapter (D-041)
+
+Backend (`backend/`):
+
+- `uv sync --all-groups` — exit 0 (added `google-genai`).
+- `uv run ruff check src tests migrations` — exit 0.
+- `uv run mypy` — exit 0 (150 source files).
+- `uv run pytest tests/unit/test_config.py tests/unit/test_explanations.py -q` — exit 0. **29 passed**.
+- `uv run pytest -q` — exit 0. **261 passed**, 1 warning, ~71s.
+- `uv run bandit -c pyproject.toml -r src/supplymind -q` — exit 0.
+- `uv run pip-audit` — exit 0 (`No known vulnerabilities found`; local `supplymind` skipped).
+
+Frontend (`frontend/`):
+
+- `npm run test` — exit 0. **11 passed**.
+- `npm run check:api` — exit 0 (contract matches `docs/openapi.json`).
+- `npm run build` — exit 0 (routes include `/app/*`, `/admin`, `/sign-in`, `/sign-up`).
+- `npx playwright test e2e/public-routes.spec.ts` — exit 0. **4 passed** (public/admin/gate surfaces; no live API).
+- Full workflow Playwright (`E2E_FULL=1`) and live Gemini/SMTP smoke — **NOT VERIFIED** this session.
+
+**No Alembic migration** for Gemini (config-only). OpenAPI unchanged. Dirty tree left uncommitted (mixed Stage 16 + Gemini work).
 

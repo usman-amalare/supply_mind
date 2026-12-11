@@ -58,11 +58,16 @@ class Settings(BaseSettings):
     # Expensive OpenAI explanation-generation routes (assumed names; D-030).
     explanation_rate_limit_attempts: int = Field(default=30, ge=1, le=1000)
     explanation_rate_limit_window_seconds: int = Field(default=600, ge=1, le=86_400)
+    # openai | gemini — selects the live explanation adapter when fully configured.
+    ai_provider: Literal["openai", "gemini"] = "openai"
     openai_api_key: SecretStr | None = None
     openai_model: str | None = None
     openai_timeout_s: float = Field(default=30, gt=0)
     openai_price_input_per_m: Decimal | None = None
     openai_price_output_per_m: Decimal | None = None
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str | None = None
+    # Token prices used for metering (shared across providers until separate Gemini prices exist).
     ai_send_product_names: bool = False
     ai_monthly_token_cap: int | None = None
     ai_monthly_cost_cap: Decimal | None = None
@@ -99,6 +104,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "openai_model",
+        "gemini_model",
         "smtp_host",
         "smtp_username",
         "smtp_from",
@@ -113,6 +119,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "openai_api_key",
+        "gemini_api_key",
         "smtp_password",
         "ops_token",
         "openai_price_input_per_m",
@@ -181,20 +188,30 @@ class Settings(BaseSettings):
     def frontend_origin_list(self) -> list[str]:
         return [item.strip() for item in self.frontend_origins.split(",") if item.strip()]
 
-    def explanations_configured(self) -> bool:
-        """True only when a key, model, both prices, and both caps are set.
-
-        No model id, price, or cap is assumed. Live explanation calls stay off until then.
-        """
-        key = self.openai_api_key.get_secret_value().strip() if self.openai_api_key else ""
+    def _metering_configured(self) -> bool:
         return bool(
-            key
-            and self.openai_model
-            and self.openai_price_input_per_m is not None
+            self.openai_price_input_per_m is not None
             and self.openai_price_output_per_m is not None
             and self.ai_monthly_token_cap is not None
             and self.ai_monthly_cost_cap is not None
         )
+
+    def openai_explanations_configured(self) -> bool:
+        key = self.openai_api_key.get_secret_value().strip() if self.openai_api_key else ""
+        return bool(key and self.openai_model and self._metering_configured())
+
+    def gemini_explanations_configured(self) -> bool:
+        key = self.gemini_api_key.get_secret_value().strip() if self.gemini_api_key else ""
+        return bool(key and self.gemini_model and self._metering_configured())
+
+    def explanations_configured(self) -> bool:
+        """True when the selected AI_PROVIDER is fully configured for live explanations.
+
+        No model id, price, or cap is assumed. Live explanation calls stay off until then.
+        """
+        if self.ai_provider == "gemini":
+            return self.gemini_explanations_configured()
+        return self.openai_explanations_configured()
 
     def resolved_smtp_tls_mode(self) -> Literal["none", "starttls", "implicit"]:
         if self.smtp_tls_mode is not None:

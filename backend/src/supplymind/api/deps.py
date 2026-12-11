@@ -148,6 +148,12 @@ def get_auth_context(request: Request, db: Db) -> AuthContext:
     workspace = db.get(Workspace, memberships[0].workspace_id)
     if workspace is None:
         raise _workspace_unavailable()
+    if workspace.suspended_at is not None:
+        raise AppError(
+            "workspace_suspended",
+            "This workspace is suspended.",
+            status_code=403,
+        )
     record.last_seen_at = now
     return AuthContext(
         user_id=user.id,
@@ -158,6 +164,45 @@ def get_auth_context(request: Request, db: Db) -> AuthContext:
 
 
 Auth = Annotated[AuthContext, Depends(get_auth_context)]
+
+
+class PlatformAdminContext:
+    """Authenticated platform administrator. Independent of workspace membership."""
+
+    def __init__(self, *, user_id: UUID, email: str, session_id: UUID) -> None:
+        self.user_id = user_id
+        self.email = email
+        self.session_id = session_id
+
+
+def get_platform_admin_context(request: Request, db: Db) -> PlatformAdminContext:
+    """Session cookie + is_platform_admin. Does not use workspace membership."""
+    settings: Settings = request.app.state.settings
+    raw = session_cookie_value(request)
+    if raw is None:
+        raise _unauthenticated()
+    accounts = AccountRepository(db)
+    record = accounts.get_session_by_token_hash(hash_token(raw))
+    now = request.app.state.clock.now()
+    if record is None or record.revoked_at is not None or record.expires_at <= now:
+        raise _unauthenticated()
+    idle = timedelta(hours=settings.session_idle_timeout_hours)
+    if now - record.last_seen_at >= idle:
+        raise _unauthenticated()
+    user = accounts.get_user(record.user_id)
+    if user is None or not user.is_active:
+        raise _unauthenticated()
+    if not user.is_platform_admin:
+        raise AppError(
+            "forbidden",
+            "Platform administration access is required.",
+            status_code=403,
+        )
+    record.last_seen_at = now
+    return PlatformAdminContext(user_id=user.id, email=user.email, session_id=record.id)
+
+
+PlatformAdmin = Annotated[PlatformAdminContext, Depends(get_platform_admin_context)]
 
 
 def limit_explanation_generate(request: Request, auth: Auth) -> None:
@@ -173,11 +218,20 @@ def limit_explanation_generate(request: Request, auth: Auth) -> None:
 
 def require_csrf(request: Request, auth: Auth, db: Db) -> None:
     """Reject cookie-authenticated mutations that lack this session's CSRF header."""
+    _enforce_csrf(request, db, session_id=auth.session_id)
+
+
+def require_platform_csrf(request: Request, admin: PlatformAdmin, db: Db) -> None:
+    """CSRF for platform-admin mutations (same cookie session, separate authz)."""
+    _enforce_csrf(request, db, session_id=admin.session_id)
+
+
+def _enforce_csrf(request: Request, db: Session, *, session_id: UUID) -> None:
     if request.method not in UNSAFE_METHODS:
         return
     settings: Settings = request.app.state.settings
     presented = request.headers.get(settings.csrf_header_name, "").strip()
-    record = AccountRepository(db).get_session(auth.session_id)
+    record = AccountRepository(db).get_session(session_id)
     if record is None or not token_matches(presented, record.csrf_token_hash):
         raise AppError(
             "csrf_invalid",

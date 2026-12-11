@@ -20,8 +20,7 @@ test-backend:
 test: test-backend
 
 test-frontend:
-	@echo "Frontend UI tests are Stage 16. Stage 15 only checks generated API contracts."
-	cd frontend && npm ci && npm run check:api
+	cd frontend && npm ci && npm run check:api && npm run typecheck
 
 e2e:
 	@echo "End-to-end tests are not runnable: Playwright has not been initialized."

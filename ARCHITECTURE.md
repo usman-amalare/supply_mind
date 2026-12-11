@@ -7,14 +7,14 @@
 SupplyMind v1 is a modular monolith:
 
 - One FastAPI backend in `backend/`
-- One React frontend in `frontend/` (**not started**)
+- One Next.js frontend in `frontend/` (**Implemented:** landing + auth shells + API client; product screens pending)
 - One PostgreSQL 16 database
 - One worker process, later, from the same backend codebase, using a `jobs` table and `SELECT … FOR UPDATE SKIP LOCKED`
 
 Not in v1: Redis, Celery, another message broker, microservices, Kubernetes, a customer-facing public API, automated purchasing, and a language model that calculates risk.
 
 ```text
-Browser (not started)
+Browser (Next.js in frontend/)
     |  HTTPS, cookie session, CSRF header on mutations
     v
 FastAPI  /api/v1          Implemented: process, config, probes, error envelope,
@@ -28,7 +28,7 @@ FastAPI  /api/v1          Implemented: process, config, probes, error envelope,
     |                               seasonality/FX signals, alert lifecycle,
     |                               OpenAI explanation layer + deterministic fallback,
     |                               SMTP notification delivery + recipient verification
-    |                     Proposed: frontend screens
+    |                     Frontend: landing + auth wired; product screens pending
     v
 PostgreSQL 16             Implemented: schema, append-only triggers,
     |                               Stage 4–7 ledger/order/job migrations,
@@ -114,9 +114,13 @@ Secrets have no code defaults. See `.env.example` and D-010.
 - Generated TypeScript: `frontend/src/api/schema.d.ts` via `openapi-typescript`.
 - CI drift: `scripts/check_openapi_drift.py` and `frontend` `npm run check:api` (D-035–D-039).
 
-## Frontend (Stage 15 contracts only; UI not started)
+## Frontend (D-040 — Next.js App Router)
 
-The intended product stack is React 18, TypeScript strict, Vite, React Router, TanStack Query, React Hook Form, Zod, Tailwind CSS, accessible UI primitives, and Recharts. Stage 15 installs only the minimal Node package needed to generate and drift-check API types. Screens belong to Stage 16.
+**Implemented:** Next.js App Router under `frontend/src/app`, marketing landing, `/sign-in` and `/sign-up` against `/api/v1/auth/*`, demo workspace UI under `/app/*` (overview, inventory, product detail, risk, alerts, suppliers — labelled sample data, not session-gated), central `src/lib/api` client with cookie credentials and CSRF, Stage 15 `src/api/schema.d.ts` + `generate:api` / `check:api`. Competing `newfrontend/` and `supplymind-with-dashboard/` trees were consolidated and removed (D-040).
+
+**Pending:** Session protection for `/app`, live API wiring for inventory/risk/alerts/suppliers, onboarding wizard, sales/orders, AI explanations UI, reports/settings. Numbers remain backend-authored; the UI must not recalculate risk.
+
+See `frontend/README.md` and D-040.
 
 ## Worker (Implemented)
 

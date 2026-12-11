@@ -337,3 +337,97 @@ async def test_openai_provider_mocked_success(monkeypatch: pytest.MonkeyPatch) -
     assert result.prompt_tokens == 10
     assert result.completion_tokens == 20
     assert result.estimated_cost == Decimal("0.000050")
+
+
+@pytest.mark.asyncio
+async def test_gemini_provider_falls_back_when_unconfigured() -> None:
+    from supplymind.modules.explanations.gemini_provider import GeminiExplanationProvider
+
+    request = build_explanation_request(_snapshot(), _product(), send_product_names=False)
+    result = await GeminiExplanationProvider(build_settings(ai_provider="gemini")).explain(request)
+    assert result.source == "fallback"
+    assert result.fallback_reason == "gemini_not_configured"
+
+
+@pytest.mark.asyncio
+async def test_gemini_provider_mocked_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    from supplymind.modules.explanations.gemini_provider import GeminiExplanationProvider
+
+    request = build_explanation_request(_snapshot(), _product(), send_product_names=False)
+    settings = build_settings(
+        ai_provider="gemini",
+        gemini_api_key="test-gemini-key",
+        gemini_model="configured-by-env",
+        openai_price_input_per_m=Decimal("1"),
+        openai_price_output_per_m=Decimal("2"),
+        ai_monthly_token_cap=100000,
+        ai_monthly_cost_cap=Decimal("50"),
+    )
+    assert settings.explanations_configured()
+
+    valid = ExplanationContent(
+        summary=f"Stock-out chance is about {request.risk.stockout_chance_pct}%",
+        factors=[
+            FactorExplanation(
+                id=factor.id,
+                explanation=(
+                    f"{factor.id} share about {factor.share_pct}%"
+                    if factor.share_pct is not None
+                    else f"{factor.id} lacks enough evidence."
+                ),
+            )
+            for factor in request.factors
+        ],
+        explanation=(
+            f"On hand {request.inventory.stock_on_hand} against reorder "
+            f"{request.inventory.reorder_threshold}."
+        ),
+        recommended_action=RecommendedAction(action="monitor", text="Watch carefully."),
+        warnings=["limited_vendor_history"],
+    )
+
+    class _Usage:
+        prompt_token_count = 10
+        candidates_token_count = 20
+
+    class _Response:
+        text = valid.model_dump_json()
+        usage_metadata = _Usage()
+
+    class _AioModels:
+        async def generate_content(self, **_kwargs: object) -> _Response:
+            return _Response()
+
+    class _Aio:
+        models = _AioModels()
+
+    class _Client:
+        aio = _Aio()
+
+        def __init__(self, **_kwargs: object) -> None:
+            return None
+
+    import google.genai as genai_mod
+
+    monkeypatch.setattr(genai_mod, "Client", _Client)
+
+    result = await GeminiExplanationProvider(settings).explain(request)
+    assert result.source == "ai"
+    assert result.provider == "gemini"
+    assert result.prompt_tokens == 10
+    assert result.completion_tokens == 20
+    assert result.estimated_cost == Decimal("0.000050")
+
+
+def test_select_live_provider_respects_ai_provider() -> None:
+    from supplymind.modules.explanations.gemini_provider import GeminiExplanationProvider
+    from supplymind.modules.explanations.provider import (
+        OpenAIExplanationProvider,
+        select_live_provider,
+    )
+
+    assert isinstance(select_live_provider(build_settings()), OpenAIExplanationProvider)
+    assert isinstance(
+        select_live_provider(build_settings(ai_provider="gemini")),
+        GeminiExplanationProvider,
+    )

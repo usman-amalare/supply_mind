@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Uuid
 
@@ -21,9 +21,18 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="true")
+    # Platform privilege is independent of workspace membership (D-042).
+    is_platform_admin: Mapped[bool] = mapped_column(
+        nullable=False, default=False, server_default="false"
+    )
 
 
 Index("uq_users_lower_email", func.lower(User.email), unique=True)
+Index(
+    "ix_users_is_platform_admin",
+    User.is_platform_admin,
+    postgresql_where=text("is_platform_admin = true"),
+)
 
 
 class Session(UUIDPrimaryKeyMixin, TimestampMixin, Base):

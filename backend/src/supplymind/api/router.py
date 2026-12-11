@@ -12,6 +12,7 @@ from supplymind.modules.identity.router import protected_router, public_router
 from supplymind.modules.inventory.router import router as inventory_router
 from supplymind.modules.onboarding.router import router as onboarding_router
 from supplymind.modules.orders.router import router as orders_router
+from supplymind.modules.platform_admin.router import router as platform_admin_router
 from supplymind.modules.risk.router import router as risk_router
 from supplymind.modules.sales.router import router as sales_router
 from supplymind.modules.signals.router import router as signals_router
@@ -31,3 +32,4 @@ api_router.include_router(signals_router)
 api_router.include_router(alerts_router)
 api_router.include_router(explanations_router)
 api_router.include_router(audit_router)
+api_router.include_router(platform_admin_router)

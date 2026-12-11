@@ -486,3 +486,59 @@ Register/login document a `Set-Cookie` response header without example cookie va
 **Status:** Accepted. **Date:** 2026-12-10.
 
 Tool: `openapi-typescript@7.10.1` (pinned in `frontend/package-lock.json`). Input: `docs/openapi.json`. Output: `frontend/src/api/schema.d.ts` (committed, never hand-edited). Minimal frontend package exists solely for generation. CI runs OpenAPI drift (`scripts/check_openapi_drift.py`) and `npm run check:api`. No React screens, routers, or state libraries in Stage 15.
+
+## D-040 — Next.js App Router as canonical frontend (Stage 16 start)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+**Context:** The master prompt listed Vite + React 18. A separately designed Next.js landing (`newfrontend/`) became the approved visual foundation. Stage 15 already owned `frontend/` for OpenAPI TypeScript contracts.
+
+**Decision:** Integrate the Next.js App Router application into canonical `frontend/`. Preserve `src/api/schema.d.ts`, `scripts/compare-schema.mjs`, `generate:api`, `check:api`, and CI drift. Do not hand-edit generated contracts. Cookie sessions with in-memory CSRF; no session tokens in `localStorage`.
+
+**Local API access (follow-on):** Prefer empty `NEXT_PUBLIC_API_BASE_URL` so the browser calls same-origin `/api/*`, rewritten by Next to `SUPPLYMIND_API_ORIGIN` (default `http://127.0.0.1:8000`). Direct browser→`:8000` with mismatched `localhost` vs `127.0.0.1` page hosts drops `SameSite=Lax` session cookies on credentialed fetch (login 200, `/auth/me` 401).
+
+**Scope of this change:** Landing page design preserved; public `/sign-in` and `/sign-up` wired to existing auth routes; `/app` workspace UI.
+
+**Follow-on (same decision, consolidation):** Claude’s dashboard from `supplymind-with-dashboard/frontend` was merged into canonical `frontend/` under `/app/*` as a **labelled demo prototype** (not session-gated, not backend-connected). Landing content matched `newfrontend/` byte-for-byte with the dashboard package’s marketing files; the richer canonical landing (auth links) was kept. After a successful production build and route verification, redundant `newfrontend/` and `supplymind-with-dashboard/` directories are removed.
+
+**Dependency pins:** Prefer installable Next 15/16 + React 19 + Tailwind v4 as resolved by npm; keep `openapi-typescript@7.10.1` and TypeScript 5.x (TypeScript 7 was requested by the design scaffold but is not required for contracts).
+
+## D-042 — Platform administration (separate from workspace membership)
+
+**Status:** Accepted. **Date:** 2026-12-11.
+
+**Decision:** Platform administrators are marked with `users.is_platform_admin` (default false). Provisioning is operator-only via `python -m supplymind.cli.grant_platform_admin <email>` — no public signup. Authorization uses `PlatformAdminContext` / `get_platform_admin_context`, independent of `MembershipRole` and `AuthContext`. Workspace suspension uses `workspaces.suspended_at` / `suspended_reason` / `suspended_by_user_id` and is enforced in `get_auth_context` (`workspace_suspended`). APIs live under `/api/v1/platform-admin/*` with cookie session + CSRF (`require_platform_csrf`). Frontend `/admin/*` uses `AdminGate` (not `WorkspaceGate`). `/ops/jobs` and `OPS_TOKEN` remain server-only and are not used by the browser. Worker liveness uses `worker_heartbeats` updated by the job worker.
+
+**Not in scope:** Billing/subscriptions; browser editing of provider secrets; promoting workspace owners via registration.
+
+## D-041 — Gemini explanation adapter (configuration-driven)
+
+**Status:** Accepted. **Date:** 2026-12-10.
+
+**Context:** Stage 12 shipped OpenAI + deterministic fallback. Product testing needs an alternate free-tier-capable provider without replacing the explanation architecture.
+
+**Decision:** Add `AI_PROVIDER=openai|gemini` (default `openai`). Gemini uses the official `google-genai` SDK behind `GeminiExplanationProvider`, the same `ExplanationContent` validation, usage caps, metering (`OPENAI_PRICE_*` as generic token prices until separate Gemini prices exist), circuit breaker, and fallback. Secrets: `GEMINI_API_KEY`, `GEMINI_MODEL` — backend-only. No model id is hard-coded. OpenAI adapter remains. Business users cannot select providers from the UI.
+
+**Live verification:** Model availability and live Gemini connectivity remain **UNVERIFIED** until an operator sets a documented free-tier model id and runs a non-CI smoke test. Mocked unit tests prove contract handling only.
+
+**Not in scope:** Platform admin APIs, reports API, proprietary ML, frontend provider pickers.
+
+## D-043 — Platform-admin dashboard visual redesign (Omnipure design reference)
+
+**Status:** Accepted. **Date:** 2026-12-11.
+
+**Context:** The platform-admin dashboard (`/admin/*`, D-042) was required to be redesigned to the visual language of the Omnipure admin dashboard. Two references were named as mandatory: `design_guide.md` (design system) and the Omnipure dashboard screenshots (primary visual acceptance target).
+
+**Measured finding:** `design_guide.md` exists at the repository root and was read in full. **The Omnipure screenshots are not present anywhere in the workspace** — a repository-wide search for image assets returned only `node_modules/` and `.venv/` library icons. The screenshots could not be inspected, so a pixel-for-pixel comparison against them was not possible. The `design_guide.md` tokens were treated as the authoritative source. This gap is recorded, not concealed.
+
+**Decision:** Apply the design system on the **platform-admin surface only**:
+
+- Palette tokens in `frontend/src/app/globals.css` `@theme`: `--color-primary #0006b2`, `--color-primary-hover #00058a`, `--color-primary-light #eef0ff`, `--color-accent #d2b48c`, `--color-accent-hover #b8986c`, `--color-accent-light #f5efe6`, `--color-canvas #f4f6f8`, `--color-input #f3f4f6`, `--color-deep #2d0573`, `--color-steel #555555`, plus `success/danger/info/warning` and their `-soft` variants.
+- Typography: `--font-primary` Mulish (UI), `--font-secondary` Inter (headings), `--font-mono` for metrics/IDs.
+- Shell: light sidebar (`bg-white/85 backdrop-blur`), active nav item as a solid-primary pill with rounded corners and a soft shadow, sticky header (60px mobile / 68px desktop), content max-width `1600px`, radius ~`0.75rem`, layered soft shadows and fine borders.
+- A reusable admin component set (shell, sidebar, header, breadcrumbs, page header, metric card, status badge, table, toolbar, search, filter, pagination, modal, confirm dialog, empty/loading/error states, activity feed, health indicator) built without adding new dependencies.
+- Honest availability: endpoints that do not exist render an explicit unavailable state (`UnavailableNotice`); unmeasured values are labelled (e.g. "Not measured", "Unavailable", "Snapshot") and are never presented as healthy.
+
+**Scope boundary:** `/admin/*` only. The business workspace (`/app/*`), landing, sign-in, and sign-up are out of scope and were not redesigned.
+
+**Unverified:** Pixel/visual parity against the Omnipure screenshots is **unverified** because the screenshots were absent. Layout was inspected in a real browser at 1440/834/390 widths.

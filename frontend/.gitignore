@@ -1,4 +1,9 @@
 node_modules/
+.next/
+out/
 src/api/schema.d.ts.generated
 *.log
 .DS_Store
+.env
+.env.local
+.env.*.local
